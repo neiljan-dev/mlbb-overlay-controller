@@ -1,5 +1,5 @@
-// Turns a design (JSON from the editor) into HTML, fills placeholders and plays exit animations.
-// Used by the overlay page (OBS) and by the editor, so both look identical.
+// Turns a design (JSON from the editor) into HTML, fills placeholders, plays exit animations
+// and runs timers and looping ads. Used by the overlay page (OBS) and by the editor.
 (() => {
   'use strict';
 
@@ -8,7 +8,7 @@
 
   const num = (value, fallback) => (typeof value === 'number' && isFinite(value) ? value : fallback);
 
-  // Animation names are letters only (they become CSS names like dzin-slideLeft)
+  // Animation and transition names are letters only (they become CSS names like dzin-slideLeft)
   const word = s => (/^[A-Za-z]+$/.test(s || '') ? s : '');
 
   const EASING = { bounce: 'cubic-bezier(0.34, 1.56, 0.64, 1)' };
@@ -41,7 +41,7 @@
     return s.join(';');
   }
 
-  function textHtml(el, showNames) {
+  function textStyle(el) {
     const align = el.align || 'center';
     const valign = el.valign || 'middle';
     const justify = { left: 'flex-start', center: 'center', right: 'flex-end' }[align] || 'center';
@@ -60,15 +60,53 @@
     ];
     if (el.uppercase) style.push('text-transform:uppercase');
     if (el.shadow) style.push('text-shadow:0 2px 10px rgba(0,0,0,0.75)');
+    return style.join(';');
+  }
+
+  function textHtml(el, showNames, isTimer) {
+    const style = textStyle(el);
+
+    if (isTimer) {
+      // data-countdown="timer.end": applyData() / the timer tick show mm:ss
+      return showNames
+        ? `<div class="dz-text" style="${style}">00:00 (timer)</div>`
+        : `<div class="dz-text" data-countdown="timer.end" style="${style}"></div>`;
+    }
 
     // data-tpl = a text with {placeholders}; applyData() fills it
     const tpl = showNames ? '' : ` data-tpl="${esc(el.text ?? '')}"`;
     const content = showNames ? esc(el.text ?? '') : '';
-    return `<div class="dz-text"${tpl} style="${style.join(';')}">${content}</div>`;
+    return `<div class="dz-text"${tpl} style="${style}">${content}</div>`;
+  }
+
+  // Looping ads: several images/videos shown one after another (runs in updateAds below)
+  function adLoopHtml(el, opts) {
+    const animating = !(opts && opts.animate === false);
+    const items = Array.isArray(el.items) ? el.items.filter(i => i && i.src) : [];
+
+    if (!items.length) {
+      return animating ? '' : '<div class="dz-ph">Looping ads: click images or videos in the list on the left to add them</div>';
+    }
+
+    const fit = esc(el.fit || 'contain');
+    const transition = word(el.transition) || 'fade';
+    const seconds = items.map(i => Math.max(1, num(i.seconds, 5)));
+
+    const body = items.map((item, i) => {
+      const media = item.kind === 'video'
+        ? `<video src="${esc(item.src)}" muted playsinline loop preload="auto" style="object-fit:${fit}"></video>`
+        : `<img src="${esc(item.src)}" alt="" draggable="false" style="object-fit:${fit}">`;
+      return `<div class="ad-item${i === 0 ? ' active' : ''}">${media}</div>`;
+    }).join('');
+
+    return `<div class="dz-ads" data-ad-seconds="${seconds.join(',')}" data-ad-t="${transition}"` +
+           `${animating ? '' : ' data-static="1"'} style="--tms:${num(el.transitionMs, 600)}ms">${body}</div>`;
   }
 
   function elementHtml(el, opts) {
     const showNames = !!(opts && opts.showNames);
+    const animating = !(opts && opts.animate === false);
+
     switch (el.type) {
       case 'image':
         return `<img src="${esc(el.src)}" alt="" draggable="false" style="object-fit:${esc(el.fit || 'contain')}">`;
@@ -76,8 +114,15 @@
         return showNames
           ? `<div class="dz-ph">${esc(el.bind)}</div>`
           : `<img data-src="${esc(el.bind)}" alt="" draggable="false" style="object-fit:${esc(el.fit || 'cover')}">`;
+      case 'video':
+        return `<video src="${esc(el.src)}" muted playsinline${el.loop === false ? '' : ' loop'}` +
+               `${animating ? ' autoplay' : ' preload="metadata"'} style="object-fit:${esc(el.fit || 'contain')}"></video>`;
       case 'text':
-        return textHtml(el, showNames);
+        return textHtml(el, showNames, false);
+      case 'timer':
+        return textHtml(el, showNames, true);
+      case 'adLoop':
+        return adLoopHtml(el, opts);
       default:
         return '';   // "rect" is drawn by the visual box itself
     }
@@ -116,7 +161,7 @@
   }
 
   // The whole design as HTML. Later elements are in front of earlier ones.
-  // opts.animate === false -> no animations (the editor while you work)
+  // opts.animate === false -> no animations, ads and videos stay still (the editor while you work)
   function designToHtml(design, opts) {
     const items = ((design && design.elements) || []).map(el => {
       const visual = `<div class="db" style="${visualStyle(el)}">${elementHtml(el, opts)}</div>`;
@@ -215,6 +260,68 @@
     });
   }
   setInterval(updateCountdowns, 250);
+
+  // ---- Looping ads ----
+  function startVideo(item) {
+    const video = item && item.querySelector('video');
+    if (!video) return;
+    try { video.currentTime = 0; } catch { /* not ready yet */ }
+    video.play().catch(() => {});
+  }
+
+  // Works out which ad is on from the time since the loop appeared (so there are no timers to clean up)
+  function updateAds() {
+    const now = Date.now();
+    document.querySelectorAll('.dz-ads').forEach(box => {
+      if (box.dataset.static) return;                       // the editor shows the first ad only
+      const items = [...box.querySelectorAll(':scope > .ad-item')];
+      if (!items.length) return;
+
+      if (items.length === 1) {
+        if (box._ad === undefined) { box._ad = 0; startVideo(items[0]); }
+        return;
+      }
+
+      const seconds = (box.dataset.adSeconds || '').split(',').map(Number).map(s => (s > 0 ? s : 5));
+      const total = seconds.reduce((a, b) => a + b, 0) * 1000;
+      if (!total) return;
+      if (!box.dataset.adStart) box.dataset.adStart = String(now);
+
+      let t = (now - Number(box.dataset.adStart)) % total;
+      let index = 0;
+      for (let i = 0; i < seconds.length; i++) {
+        if (t < seconds[i] * 1000) { index = i; break; }
+        t -= seconds[i] * 1000;
+      }
+      if (box._ad === index) return;
+
+      const previous = box._ad;
+      box._ad = index;
+      const tms = parseFloat(box.style.getPropertyValue('--tms')) || 600;
+
+      items.forEach((item, i) => {
+        if (i === index) {
+          item.classList.remove('leaving');
+          item.classList.add('active');
+          startVideo(item);
+        } else if (i === previous) {
+          item.classList.remove('active');
+          item.classList.add('leaving');
+          setTimeout(() => {
+            item.classList.add('reset');          // jump back to the start position without animating
+            item.classList.remove('leaving');
+            void item.offsetWidth;
+            item.classList.remove('reset');
+            const video = item.querySelector('video');
+            if (video) video.pause();
+          }, tms + 80);
+        } else {
+          item.classList.remove('active');
+        }
+      });
+    });
+  }
+  setInterval(updateAds, 200);
 
   window.OverlayRenderer = { designToHtml, applyData, updateCountdowns, playOut };
 })();

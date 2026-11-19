@@ -11,6 +11,9 @@ public partial class App : Application
 {
     public static IServiceProvider Provider { get; private set; } = null!;
 
+    private static string? HeroUrl(string? file) =>
+        string.IsNullOrEmpty(file) ? null : "/media/heroes/" + Uri.EscapeDataString(file);
+
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
@@ -41,6 +44,7 @@ public partial class App : Application
         services.AddSingleton<BulkImportService>();
         services.AddSingleton<ProfileService>();
         services.AddSingleton<OverlayService>();
+        services.AddSingleton<OverlayPackService>();
         services.AddSingleton<MatchStateService>();
         services.AddSingleton<AutoSaveService>();
         services.AddSingleton<WebServerHost>();
@@ -82,11 +86,22 @@ public partial class App : Application
         var settings = Provider.GetRequiredService<SettingsService>();
         var director = Provider.GetRequiredService<OverlayDirector>();
         var overlays = Provider.GetRequiredService<OverlayService>();
+        var heroes = Provider.GetRequiredService<HeroService>();
         var server = Provider.GetRequiredService<WebServerHost>();
 
-        // What the web server needs from the app: saved designs and sample data for the editor
+        // What the web server needs from the app: saved designs, sample data and the hero list (for the editor)
         server.DesignProvider = key => overlays.GetDesignJson(key);
         server.SampleDataProvider = () => EditorSampleData.Create(matchState.State);
+        server.HeroListProvider = () => heroes.GetAll().Select(h => new
+        {
+            id = h.Id,
+            name = h.Name,
+            role = h.Role.ToString(),
+            icon = HeroUrl(h.IconFile),
+            splash = HeroUrl(h.SplashFile),
+            full = HeroUrl(h.FullBodyFile)
+        }).ToList();
+        server.AssetUsageProvider = name => overlays.IsAssetUsed(name);
 
         _ = server.StartAsync(settings.Current.ServerPort, () => director.GetSnapshot());
         Provider.GetRequiredService<ObsService>().Start();

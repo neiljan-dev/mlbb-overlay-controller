@@ -83,4 +83,18 @@ public class DialogService
 
     public void ShowControllerSettings(ControllerSettingsViewModel viewModel) =>
         new ControllerSettingsWindow(viewModel) { Owner = Owner }.ShowDialog();
+
+    /// <summary>A "Save as" window. Returns the chosen path or null.</summary>
+    public string? PickSaveFile(string filter, string defaultName)
+    {
+        var dialog = new SaveFileDialog { Filter = filter, FileName = defaultName };
+        return dialog.ShowDialog() == true ? dialog.FileName : null;
+    }
+
+    /// <summary>An "Open file" window. Returns the chosen path or null.</summary>
+    public string? PickOpenFile(string filter)
+    {
+        var dialog = new OpenFileDialog { Filter = filter };
+        return dialog.ShowDialog() == true ? dialog.FileName : null;
+    }
 }

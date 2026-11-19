@@ -52,41 +52,49 @@
                         Command="{Binding OpenSettingsCommand}"/>
             </StackPanel>
 
-            <StackPanel Orientation="Horizontal">
-                <Button Content="Back" Command="{Binding BackCommand}" Style="{StaticResource SmallButton}"/>
-                <TextBlock Text="Controller" Style="{StaticResource TitleText}"
-                           Margin="20,0,0,0" VerticalAlignment="Center"/>
-                <TextBlock Text="{Binding MatchSummary}" Style="{StaticResource MutedText}"
-                           Margin="20,0,0,0" VerticalAlignment="Center"/>
-            </StackPanel>
+            <DockPanel Margin="0,0,16,0">
+                <Button DockPanel.Dock="Left" Content="Team setup" Command="{Binding BackCommand}"
+                        VerticalAlignment="Center" Style="{StaticResource SmallButton}"/>
+                <StackPanel Margin="16,0,0,0" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding MatchSummary}" FontSize="19" FontWeight="SemiBold"
+                               ToolTip="{Binding MatchSummary}" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="{Binding SeriesSummary}" Style="{StaticResource MutedText}"/>
+                </StackPanel>
+            </DockPanel>
         </DockPanel>
 
         <!-- Test mode warning and hotkey hints -->
-        <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,8,0,0" MinHeight="20">
-            <TextBlock Text="{Binding TestModeBanner}" Foreground="#E5484D" FontWeight="Bold" Margin="0,0,16,0"/>
+        <DockPanel Grid.Row="1" Margin="0,8,0,0" MinHeight="20">
+            <TextBlock DockPanel.Dock="Left" Text="{Binding TestModeBanner}" Foreground="#FF8589" FontWeight="Bold"/>
             <TextBlock Text="{Binding Hotkeys.HintText}" Foreground="#F5A623" FontWeight="SemiBold"
-                       TextTrimming="CharacterEllipsis"/>
-        </StackPanel>
+                       Margin="8,0,0,0" TextWrapping="Wrap"/>
+        </DockPanel>
 
         <Grid Grid.Row="2" Margin="0,8,0,0">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="3*"/>
                 <ColumnDefinition Width="16"/>
-                <ColumnDefinition Width="340"/>
+                <ColumnDefinition Width="2*" MinWidth="372" MaxWidth="480"/>
             </Grid.ColumnDefinitions>
 
-            <!-- Section 1 -->
+            <!-- Section 1: Hero Selection -->
             <ContentControl Grid.Column="0" Content="{Binding HeroSelection}"/>
 
-            <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto">
-                <StackPanel>
-                    <!-- Section 2 -->
-                    <ContentControl Content="{Binding GameState}"/>
+            <!-- Right column: Game State takes all the free height, Custom overlays is a small panel at the bottom -->
+            <Grid Grid.Column="2">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
 
-                    <!-- Section 3 -->
-                    <ContentControl Content="{Binding OverlayTester}" Margin="0,16,0,0"/>
-                </StackPanel>
-            </ScrollViewer>
+                <!-- Section 2: Game State -->
+                <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto">
+                    <ContentControl Content="{Binding GameState}"/>
+                </ScrollViewer>
+
+                <!-- Section 3: Custom overlays -->
+                <ContentControl Grid.Row="1" Content="{Binding OverlayTester}" Margin="0,12,0,0"/>
+            </Grid>
         </Grid>
     </Grid>
 </UserControl>

@@ -122,7 +122,7 @@ public class OverlayDirector
                                bool dummy = false, int? durationMs = null)
     {
         var settings = _settings.Current;
-        var duration = durationMs ?? Math.Clamp(settings.EventDurationMs, 300, 30000);
+        var duration = durationMs ?? DesignDurationMs(key) ?? Math.Clamp(settings.EventDurationMs, 300, 30000);
         var item = new QueuedEvent(key, extra, dummy, duration);
 
         CancellationTokenSource? cut = null;
@@ -230,7 +230,7 @@ public class OverlayDirector
         }
 
         cut?.Cancel();
-        await _server.SendAsync("HideAll");
+        await _server.SendAsync("Panic");
     }
 
     /// <summary>Clears everything without remembering it (used when the game state changes).</summary>
@@ -325,5 +325,27 @@ public class OverlayDirector
         {
             return 0;
         }
+    }
+
+    /// <summary>The "Show for ... seconds" set in the editor for this overlay (null = use the default from Settings).</summary>
+    private int? DesignDurationMs(string key)
+    {
+        try
+        {
+            var json = _server.DesignProvider?.Invoke(key);
+            if (json == null) return null;
+
+            using var doc = JsonDocument.Parse(json);
+            if (doc.RootElement.TryGetProperty("durationMs", out var value) &&
+                value.TryGetDouble(out var ms) && ms > 0)
+            {
+                return (int)Math.Clamp(ms, 300, 60000);
+            }
+        }
+        catch
+        {
+            // fall back to the default
+        }
+        return null;
     }
 }

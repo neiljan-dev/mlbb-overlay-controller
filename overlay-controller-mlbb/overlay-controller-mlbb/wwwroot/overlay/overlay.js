@@ -2,6 +2,7 @@
   'use strict';
 
   const params = new URLSearchParams(location.search);
+  const preview = params.has('preview') || params.has('debug');
   const stage = document.getElementById('stage');
   const debugBox = document.getElementById('debug');
   const layers = {
@@ -12,18 +13,18 @@
   const shown = new Map();   // id -> { el, msg }   (everything currently on screen)
   const cancelled = new Set();
   let epoch = 0;             // bumped by "hide all" so overlays still loading are dropped
+  let baseRequest = 0;
 
   // ?bg=1 gives a dark background and ?debug=1 shows the connection status (for testing in a browser)
   if (params.has('bg')) document.body.style.background = '#2b2f3a';
-  if (params.has('debug')) debugBox.hidden = false;
+  if (preview) debugBox.hidden = false;
 
-  function setDebug(text, force) {
-    debugBox.textContent = text;
-    if (force) debugBox.hidden = false;
+  function setDebug(text) {
+    if (preview) debugBox.textContent = text;
   }
 
   if (!window.OverlayRenderer) {
-    setDebug('renderer.js is missing (see wwwroot/overlay)', true);
+    setDebug('renderer.js is missing (see wwwroot/overlay)');
     return;
   }
   const { designToHtml, applyData, playOut } = window.OverlayRenderer;
@@ -86,27 +87,28 @@
 
   async function show(msg) {
     const myEpoch = epoch;
+    const request = msg.layer === 'base' ? ++baseRequest : null;
     let html;
     try {
       html = await loadTemplate(msg.key);
     } catch (err) {
-      if (err.missing) {
-        html = fallbackHtml(msg);
-      } else {
+      if (preview && err.missing) html = fallbackHtml(msg);
+      else if (!err.missing) {
         console.error(err);
-        setDebug(err.message, true);
-        return;
+        setDebug(err.message);
       }
     }
     if (myEpoch !== epoch) return;            // "hide all" arrived while loading
     if (cancelled.delete(msg.id)) return;     // hidden while loading
+    if (request !== null && request !== baseRequest) return;
 
     // The base layer holds one overlay at a time: replace the old one
     if (msg.layer === 'base') {
       for (const [id, item] of [...shown]) {
-        if (item.msg.layer === 'base') remove(id);
+        if (item.msg.layer === 'base') remove(id, html === undefined);
       }
     }
+    if (html === undefined) return;
 
     const el = document.createElement('div');
     el.className = 'ov';
@@ -138,12 +140,19 @@
 
   function hideAll(instant) {
     epoch++;
-    for (const id of [...shown.keys()]) remove(id, instant);
+    if (instant) {
+      shown.clear();
+      cancelled.clear();
+      // Include overlays already playing their exit animations.
+      for (const layer of Object.values(layers)) layer.replaceChildren();
+    } else {
+      for (const id of [...shown.keys()]) remove(id);
+    }
   }
 
   // ---- Connection to the app ----
   if (typeof signalR === 'undefined') {
-    setDebug('signalr.min.js is missing (see wwwroot/lib)', true);
+    setDebug('signalr.min.js is missing (see wwwroot/lib)');
     return;
   }
 
@@ -155,6 +164,7 @@
   connection.on('Show', msg => show(msg));
   connection.on('Hide', id => remove(id));
   connection.on('HideAll', () => hideAll(false));
+  connection.on('Panic', () => hideAll(true));
 
   // The app sends new data (a hero was picked, a name changed...): refresh what is on screen
   connection.on('Update', data => {

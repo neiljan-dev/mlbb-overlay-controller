@@ -17,7 +17,7 @@ public partial class GameStateViewModel : ObservableObject
         new StateOption(GameState.DraftPick, "Draft Pick"),
         new StateOption(GameState.Ingame, "Ingame"),
         new StateOption(GameState.Postgame, "Postgame"),
-        new StateOption(GameState.Neiljan, "Neiljan")
+        new StateOption(GameState.Neiljan, "Ads")
     };
 
     [ObservableProperty]

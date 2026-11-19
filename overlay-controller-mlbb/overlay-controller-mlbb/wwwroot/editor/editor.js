@@ -5,10 +5,13 @@
   const R = window.OverlayRenderer;
 
   const FONTS = ['Segoe UI', 'Arial', 'Impact', 'Bahnschrift', 'Trebuchet MS', 'Verdana', 'Tahoma', 'Georgia', 'Consolas'];
-  const TYPE_LABEL = { rect: 'Rect', image: 'Image', placeholderImage: 'Placeholder', text: 'Text' };
+  const TYPE_LABEL = { rect: 'Rect', image: 'Image', placeholderImage: 'Placeholder', text: 'Text',
+                       video: 'Video', timer: 'Timer', adLoop: 'Ads' };
   const CURSORS = { nw: 'nwse-resize', se: 'nwse-resize', ne: 'nesw-resize', sw: 'nesw-resize',
                     n: 'ns-resize', s: 'ns-resize', e: 'ew-resize', w: 'ew-resize' };
   const HANDLES = { nw: [0, 0], n: [50, 0], ne: [100, 0], e: [100, 50], se: [100, 100], s: [50, 100], sw: [0, 100], w: [0, 50] };
+  const ART_KINDS = [['icon', 'Icon'], ['splash', 'Splash'], ['full', 'Full body']];
+  const TRANSITIONS = ['fade', 'slide', 'zoom', 'none'];
 
   // Animation presets (the names match the keyframes in design.css)
   const IN_OUT_PRESETS = [
@@ -20,10 +23,13 @@
   const EASINGS = [['ease-out', 'Ease out'], ['ease-in', 'Ease in'], ['ease-in-out', 'Ease in-out'],
                    ['ease', 'Ease'], ['linear', 'Linear'], ['bounce', 'Bounce']];
 
-  const key = new URLSearchParams(location.search).get('key') || '';
+  const params = new URLSearchParams(location.search);
+  const key = params.get('key') || '';
+  const layer = params.get('layer') || '';     // "event" = a short overlay, "base" = stays on screen
 
   let design = { canvas: { w: 1920, h: 1080 }, elements: [] };
   let sample = {};          // placeholder name -> sample value
+  let heroes = [];          // heroes of the Database, with picture URLs
   let selectedId = null;
   let scale = 1;
   let zoom = 'fit';
@@ -37,10 +43,14 @@
   const current = () => design.elements.find(e => e.id === selectedId) || null;
   const isImageKey = k => /\.(icon|splash|full|logo)$/.test(k);
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+  const fileLabel = url => decodeURIComponent(String(url).split('/').pop()).replace(/^[0-9a-f]{6}_/, '');
 
   // ---------- Status, history ----------
   const setStatus = text => { $('status').textContent = text; };
-  const updateStatus = () => setStatus(dirty ? 'Unsaved changes' : 'All changes saved');
+  function updateStatus() {
+    setStatus(dirty ? 'Unsaved changes' : 'All changes saved');
+    $('btn-undo').disabled = history.length < 2 || previewing;
+  }
 
   const snapshot = () => JSON.stringify(design);
 
@@ -60,13 +70,36 @@
     design = JSON.parse(history[history.length - 1]);
     if (!current()) selectedId = null;
     dirty = true;
+    refreshDuration();
     renderAll();
+  }
+
+  // ---------- Time on screen (short overlays only) ----------
+  function refreshDuration() {
+    if (layer !== 'event') return;
+    $('duration').value = design.durationMs ? design.durationMs / 1000 : '';
+  }
+
+  function setupDuration() {
+    if (layer !== 'event') return;
+    $('lbl-duration').hidden = false;
+    refreshDuration();
+
+    const input = $('duration');
+    input.addEventListener('input', () => {
+      const seconds = Number(input.value);
+      if (seconds > 0) design.durationMs = Math.round(Math.min(60, Math.max(0.5, seconds)) * 1000);
+      else delete design.durationMs;           // empty = the default from Settings
+      dirty = true;
+      updateStatus();
+    });
+    input.addEventListener('change', commit);
   }
 
   // ---------- Canvas ----------
   function renderStage() {
     const stage = $('stage');
-    // Animations only run while "Play animation" is on, so the canvas stays still while you edit
+    // Animations (and ads, videos) only run while "Play animation" is on, so the canvas stays still while you edit
     stage.innerHTML = R.designToHtml(design, { showNames, animate: previewing });
     R.applyData(stage, sample);
   }
@@ -227,6 +260,7 @@
 
   function renderLayers() {
     const box = $('layers');
+    $('btn-duplicate').disabled = !current() || previewing;
     box.innerHTML = '';
     if (!design.elements.length) {
       box.innerHTML = '<p class="hint">Nothing yet. Add an element above.</p>';
@@ -335,7 +369,7 @@
     return div;
   }
 
-  // A caption above any input (used by the animation section)
+  // A caption above any input (used by the animation, hero and ad sections)
   function labeled(text, input) {
     const wrap = document.createElement('label');
     wrap.className = 'field';
@@ -344,6 +378,20 @@
     wrap.appendChild(caption);
     wrap.appendChild(input);
     return wrap;
+  }
+
+  function note(parent, text) {
+    const p = document.createElement('p');
+    p.className = 'hint';
+    p.textContent = text;
+    parent.appendChild(p);
+  }
+
+  function subhead(parent, text) {
+    const div = document.createElement('div');
+    div.className = 'subhead';
+    div.textContent = text;
+    parent.appendChild(div);
   }
 
   // Refresh the numbers while dragging (but never the box you are typing in)
@@ -355,13 +403,142 @@
     }
   }
 
+  // Font, size, color... (text and timer)
+  function addTextStyle(box) {
+    const a = group(box, 'grid2');
+    addField(a, 'Font', 'fontFamily', 'select', { options: FONTS });
+    addField(a, 'Size (px)', 'fontSize', 'number', { min: 1 });
+    const b = group(box, 'grid2');
+    addField(b, 'Color', 'color', 'color');
+    addField(b, 'Letter spacing', 'letterSpacing', 'number', { step: 0.5 });
+    const c = group(box, 'grid2');
+    addField(c, 'Align', 'align', 'select', { options: ['left', 'center', 'right'] });
+    addField(c, 'Vertical', 'valign', 'select', { options: ['top', 'middle', 'bottom'] });
+    const d = group(box, 'grid2');
+    addField(d, 'Bold', 'bold', 'checkbox');
+    addField(d, 'Italic', 'italic', 'checkbox');
+    addField(d, 'UPPERCASE', 'uppercase', 'checkbox');
+    addField(d, 'Shadow', 'shadow', 'checkbox');
+  }
+
+  // ---------- Hero art fields ----------
+  function addHeroFields(box, el) {
+    const heroSelect = document.createElement('select');
+    heroes.forEach(h => {
+      const option = document.createElement('option');
+      option.value = String(h.id);
+      option.textContent = h.name;
+      heroSelect.appendChild(option);
+    });
+    if (!heroes.some(h => h.id === el.hero.id)) {      // the hero was removed from the Database
+      const option = document.createElement('option');
+      option.value = String(el.hero.id);
+      option.textContent = el.hero.name + ' (not in the Database)';
+      heroSelect.appendChild(option);
+    }
+    heroSelect.value = String(el.hero.id);
+
+    const artSelect = document.createElement('select');
+    ART_KINDS.forEach(([value, label]) => {
+      const option = document.createElement('option');
+      option.value = value;
+      option.textContent = label;
+      artSelect.appendChild(option);
+    });
+    artSelect.value = el.hero.kind;
+
+    const apply = () => {
+      const hero = heroes.find(h => String(h.id) === heroSelect.value);
+      const kind = artSelect.value;
+      if (!hero) return;
+      if (!hero[kind]) {
+        setStatus(`${hero.name} has no ${kind} image (add it in the Database).`);
+        heroSelect.value = String(el.hero.id);
+        artSelect.value = el.hero.kind;
+        return;
+      }
+      el.hero = { id: hero.id, name: hero.name, kind };
+      el.src = hero[kind];
+      el.name = `${hero.name} (${kind})`;
+      renderStage();
+      renderLayers();
+      commit();
+    };
+    heroSelect.addEventListener('change', apply);
+    artSelect.addEventListener('change', apply);
+
+    const grid = group(box, 'grid2');
+    grid.appendChild(labeled('Hero', heroSelect));
+    grid.appendChild(labeled('Art', artSelect));
+  }
+
+  // ---------- Looping ads fields ----------
+  function itemsChanged() {
+    renderStage();
+    renderProps();
+    commit();
+  }
+
+  function moveItem(el, i, delta) {
+    const j = i + delta;
+    if (j < 0 || j >= el.items.length) return;
+    const tmp = el.items[i];
+    el.items[i] = el.items[j];
+    el.items[j] = tmp;
+    itemsChanged();
+  }
+
+  function renderAdItems(box, el) {
+    el.items = el.items || [];
+    subhead(box, 'Ads in this loop (shown in this order)');
+
+    if (!el.items.length) {
+      note(box, 'Empty. With this element selected, click an image or video under "Images and videos".');
+    }
+
+    el.items.forEach((item, i) => {
+      const row = document.createElement('div');
+      row.className = 'aditem';
+
+      const name = document.createElement('span');
+      name.className = 'an';
+      name.textContent = (item.kind === 'video' ? '[video] ' : '') + fileLabel(item.src);
+      row.appendChild(name);
+
+      const seconds = document.createElement('input');
+      seconds.type = 'number';
+      seconds.min = 1;
+      seconds.step = 1;
+      seconds.value = item.seconds ?? 5;
+      seconds.title = 'Seconds on screen';
+      seconds.addEventListener('input', () => {
+        item.seconds = Math.max(1, Number(seconds.value) || 5);
+        renderStage();
+        dirty = true;
+        updateStatus();
+      });
+      seconds.addEventListener('change', commit);
+      row.appendChild(seconds);
+
+      const button = (text, title, action) => {
+        const b = document.createElement('button');
+        b.textContent = text;
+        b.title = title;
+        b.addEventListener('click', action);
+        row.appendChild(b);
+      };
+      button('\u2191', 'Move up', () => moveItem(el, i, -1));
+      button('\u2193', 'Move down', () => moveItem(el, i, 1));
+      button('\u2715', 'Remove', () => { el.items.splice(i, 1); itemsChanged(); });
+
+      box.appendChild(row);
+    });
+  }
+
   // ---------- Animation section ----------
   // One group: Entrance ("in"), Exit ("out") or Loop. Stored in el.anim[name] = { preset, ms, delay, easing }
   function addAnimGroup(box, el, name, title, presets, withDelay, defaultMs, defaultEase) {
-    const head = document.createElement('div');
-    head.className = 'subhead';
-    head.textContent = title;
-    box.appendChild(head);
+    subhead(box, title);
 
     const saved = (el.anim && el.anim[name]) || null;
 
@@ -441,19 +618,10 @@
       if (el.anim.in) el.anim.in.delay = i * 80;
     });
     commit();
-    setStatus('Animation copied to all elements. Press "Play animation" to see it.');
+    setStatus('Animation copied to all elements.');
   }
 
   function renderAnimation(box, el) {
-    const title = document.createElement('h3');
-    title.textContent = 'Animation';
-    box.appendChild(title);
-
-    const hint = document.createElement('p');
-    hint.className = 'hint';
-    hint.textContent = 'Preview it with "Play animation" in the toolbar.';
-    box.appendChild(hint);
-
     addAnimGroup(box, el, 'in', 'Entrance', IN_OUT_PRESETS, true, 500, 'ease-out');
     addAnimGroup(box, el, 'out', 'Exit', IN_OUT_PRESETS, true, 400, 'ease-in');
     addAnimGroup(box, el, 'loop', 'Loop (starts after the entrance)', LOOP_PRESETS, false, 1500, null);
@@ -465,14 +633,17 @@
     box.appendChild(stagger);
   }
 
-  // Plays entrances and loops, holds a moment, then plays the exits
+  // Plays entrances, loops, videos and ads, holds a moment, then plays the exits
   async function playAnimation() {
     if (previewing) return;
     previewing = true;
     $('stage').classList.add('previewing');
     $('btn-play').disabled = true;
+    $('btn-undo').disabled = true;
+    $('btn-duplicate').disabled = true;
+    $('btn-play').textContent = 'Previewing…';
     positionSelection();           // hides the selection box
-    renderStage();                 // the entrances and loops start now
+    renderStage();                 // the entrances, loops, videos and ads start now
 
     const intro = Math.max(0, ...design.elements.map(e =>
       e.anim && e.anim.in ? (Number(e.anim.in.ms) || 500) + (Number(e.anim.in.delay) || 0) : 0));
@@ -484,6 +655,9 @@
     previewing = false;
     $('stage').classList.remove('previewing');
     $('btn-play').disabled = false;
+    $('btn-play').textContent = 'Preview animation';
+    $('btn-duplicate').disabled = !current();
+    updateStatus();
     renderStage();
     positionSelection();
   }
@@ -492,11 +666,14 @@
   function renderProps() {
     const box = $('props');
     box.innerHTML = '';
+    const animations = $('animations');
+    animations.replaceChildren();
     Object.keys(inputs).forEach(k => delete inputs[k]);
 
     const el = current();
     if (!el) {
       box.innerHTML = '<p class="hint">Select an element on the canvas or in the list.</p>';
+      note(animations, 'Select a layer to edit its animation.');
       return;
     }
 
@@ -523,6 +700,7 @@
     }
 
     if (el.type === 'image') {
+      if (el.hero) addHeroFields(box, el);
       addField(box, 'Image file', 'src', 'text', { readonly: true });
       const a = group(box, 'grid2');
       addField(a, 'Fit', 'fit', 'select', { options: ['contain', 'cover', 'fill'] });
@@ -539,31 +717,47 @@
       addField(b, 'Border color', 'borderColor', 'color');
     }
 
-    if (el.type === 'text') {
-      addField(box, 'Text (use {placeholders})', 'text', 'textarea');
+    if (el.type === 'video') {
+      addField(box, 'Video file', 'src', 'text', { readonly: true });
       const a = group(box, 'grid2');
-      addField(a, 'Font', 'fontFamily', 'select', { options: FONTS });
-      addField(a, 'Size (px)', 'fontSize', 'number', { min: 1 });
-      const b = group(box, 'grid2');
-      addField(b, 'Color', 'color', 'color');
-      addField(b, 'Letter spacing', 'letterSpacing', 'number', { step: 0.5 });
-      const c = group(box, 'grid2');
-      addField(c, 'Align', 'align', 'select', { options: ['left', 'center', 'right'] });
-      addField(c, 'Vertical', 'valign', 'select', { options: ['top', 'middle', 'bottom'] });
-      const d = group(box, 'grid2');
-      addField(d, 'Bold', 'bold', 'checkbox');
-      addField(d, 'Italic', 'italic', 'checkbox');
-      addField(d, 'UPPERCASE', 'uppercase', 'checkbox');
-      addField(d, 'Shadow', 'shadow', 'checkbox');
+      addField(a, 'Fit', 'fit', 'select', { options: ['contain', 'cover', 'fill'] });
+      addField(a, 'Corner radius', 'radius', 'number', { min: 0 });
+      addField(box, 'Loop', 'loop', 'checkbox');
+      note(box, 'Plays when the overlay appears. Use transparent WebM (VP9 with alpha) for effects.');
     }
 
-    renderAnimation(box, el);
+    if (el.type === 'text') {
+      addField(box, 'Text (use {placeholders})', 'text', 'textarea');
+      addTextStyle(box);
+    }
+
+    if (el.type === 'timer') {
+      note(box, 'Shows the ad countdown (mm:ss). The minutes are entered in Neiljan state (Ad 1 / Ad 2).');
+      addTextStyle(box);
+    }
+
+    if (el.type === 'adLoop') {
+      const a = group(box, 'grid2');
+      addField(a, 'Fit', 'fit', 'select', { options: ['contain', 'cover', 'fill'] });
+      addField(a, 'Transition', 'transition', 'select', { options: TRANSITIONS });
+      const b = group(box, 'grid2');
+      addField(b, 'Transition (ms)', 'transitionMs', 'number', { min: 0, step: 100 });
+      addField(b, 'Corner radius', 'radius', 'number', { min: 0 });
+      renderAdItems(box, el);
+    }
+
+    renderAnimation(animations, el);
   }
 
   // ---------- Adding elements ----------
   function spot(w, h) {
     const offset = (design.elements.length % 10) * 24;      // so new elements don't hide each other
     return { x: Math.round((design.canvas.w - w) / 2) + offset, y: Math.round((design.canvas.h - h) / 2) + offset };
+  }
+
+  // Where a new element goes: centered on the drop point, or the next free spot
+  function place(w, h, at) {
+    return at ? { x: Math.round(at.x - w / 2), y: Math.round(at.y - h / 2) } : spot(w, h);
   }
 
   function addElement(el) {
@@ -586,25 +780,73 @@
                  italic: false, uppercase: false, shadow: false, align: 'center', valign: 'middle', letterSpacing: 0 });
   }
 
+  function newTimer() {
+    const w = 360, h = 110;
+    addElement({ id: uid(), type: 'timer', name: 'Timer', ...spot(w, h), w, h, rotation: 0, opacity: 1,
+                 fontFamily: 'Segoe UI', fontSize: 96, color: '#ffffff', bold: true, italic: false,
+                 uppercase: false, shadow: true, align: 'center', valign: 'middle', letterSpacing: 2 });
+  }
+
+  function newAdLoop() {
+    const w = 800, h = 450;
+    addElement({ id: uid(), type: 'adLoop', name: 'Looping ads', ...spot(w, h), w, h, rotation: 0, opacity: 1,
+                 fit: 'contain', transition: 'fade', transitionMs: 600, radius: 0, items: [] });
+  }
+
   function newPlaceholderImage(bind) {
     const w = 200, h = 200;
     addElement({ id: uid(), type: 'placeholderImage', name: bind, ...spot(w, h), w, h, rotation: 0, opacity: 1,
                  bind, fit: 'cover', radius: 0, borderColor: '#ffffff', borderWidth: 0 });
   }
 
-  function newImage(url, naturalW, naturalH) {
+  function newImage(url, naturalW, naturalH, at) {
     const k = Math.min(1, 900 / naturalW, 600 / naturalH);
     const w = Math.max(10, Math.round(naturalW * k)), h = Math.max(10, Math.round(naturalH * k));
-    const name = decodeURIComponent(url.split('/').pop()).replace(/^[0-9a-f]{6}_/, '');
-    addElement({ id: uid(), type: 'image', name, ...spot(w, h), w, h, rotation: 0, opacity: 1,
+    addElement({ id: uid(), type: 'image', name: fileLabel(url), ...place(w, h, at), w, h, rotation: 0, opacity: 1,
                  src: url, fit: 'contain', radius: 0 });
   }
 
-  function addImageFromUrl(url) {
+  function newVideo(url, naturalW, naturalH, at) {
+    const k = Math.min(1, 900 / naturalW, 600 / naturalH);
+    const w = Math.max(10, Math.round(naturalW * k)), h = Math.max(10, Math.round(naturalH * k));
+    addElement({ id: uid(), type: 'video', name: fileLabel(url), ...place(w, h, at), w, h, rotation: 0, opacity: 1,
+                 src: url, fit: 'contain', radius: 0, loop: true });
+  }
+
+  function newHeroImage(hero, kind) {
+    const size = { icon: [160, 160], splash: [640, 360], full: [400, 700] }[kind] || [300, 300];
+    addElement({ id: uid(), type: 'image', name: `${hero.name} (${kind})`, ...spot(size[0], size[1]),
+                 w: size[0], h: size[1], rotation: 0, opacity: 1, src: hero[kind], fit: 'contain', radius: 0,
+                 hero: { id: hero.id, name: hero.name, kind } });
+  }
+
+  function addImageFromUrl(url, at) {
     const img = new Image();
-    img.onload = () => newImage(url, img.naturalWidth || 200, img.naturalHeight || 200);
+    img.onload = () => newImage(url, img.naturalWidth || 200, img.naturalHeight || 200, at);
     img.onerror = () => setStatus('Could not load that image.');
     img.src = url;
+  }
+
+  function addVideoFromUrl(url, at) {
+    const video = document.createElement('video');
+    video.preload = 'metadata';
+    video.onloadedmetadata = () => newVideo(url, video.videoWidth || 640, video.videoHeight || 360, at);
+    video.onerror = () => newVideo(url, 640, 360, at);
+    video.src = url;
+  }
+
+  // Clicking an image or video in the list, dropping it on the canvas, or uploading one.
+  // at = canvas position of the drop (optional)
+  function useAsset(asset, at) {
+    const el = current();
+    if (el && el.type === 'adLoop') {                  // with a Looping ads element selected: add it to the loop
+      el.items = el.items || [];
+      el.items.push({ src: asset.url, kind: asset.kind, seconds: 5 });
+      itemsChanged();
+      return;
+    }
+    if (asset.kind === 'video') addVideoFromUrl(asset.url, at);
+    else addImageFromUrl(asset.url, at);
   }
 
   function deleteSelected() {
@@ -678,27 +920,152 @@
     });
   }
 
-  // ---------- Images (uploaded files) ----------
+  // ---------- Hero art chooser ----------
+  function renderHeroList() {
+    const filter = $('hero-filter').value.trim().toLowerCase();
+    const box = $('hero-list');
+    box.innerHTML = '';
+
+    if (!heroes.length) {
+      box.innerHTML = '<p class="hint">There are no heroes in the Database yet. Add or import some first (main menu > Database).</p>';
+      return;
+    }
+
+    heroes.filter(h => !filter || h.name.toLowerCase().includes(filter)).slice(0, 200).forEach(h => {
+      const row = document.createElement('div');
+      row.className = 'hrow';
+
+      if (h.icon) {
+        const img = document.createElement('img');
+        img.src = h.icon;
+        row.appendChild(img);
+      } else {
+        const empty = document.createElement('div');
+        empty.className = 'noimg';
+        row.appendChild(empty);
+      }
+
+      const name = document.createElement('span');
+      name.className = 'hn';
+      name.textContent = h.name;
+      row.appendChild(name);
+
+      ART_KINDS.forEach(([kind, label]) => {
+        const b = document.createElement('button');
+        b.textContent = label;
+        b.disabled = !h[kind];
+        b.title = h[kind] ? `Add the ${label.toLowerCase()} picture` : 'This hero has no such picture';
+        b.addEventListener('click', () => { newHeroImage(h, kind); closeHeroDialog(); });
+        row.appendChild(b);
+      });
+      box.appendChild(row);
+    });
+  }
+
+  function openHeroDialog() {
+    $('hero-dialog').hidden = false;
+    $('hero-filter').value = '';
+    renderHeroList();
+    $('hero-filter').focus();
+  }
+
+  function closeHeroDialog() {
+    $('hero-dialog').hidden = true;
+  }
+
+  // ---------- Images and videos (uploaded files) ----------
+  // The file names used by the design you are editing (so "Remove unused" never deletes them)
+  function assetNamesInDesign() {
+    const text = JSON.stringify(design);
+    const names = [];
+    const pattern = /\/media\/assets\/([^"\\]+)/g;
+    let match;
+    while ((match = pattern.exec(text)) !== null) {
+      try { names.push(decodeURIComponent(match[1])); } catch { names.push(match[1]); }
+    }
+    return names;
+  }
+
   async function loadAssets() {
     try {
       const response = await fetch('/api/assets', { cache: 'no-store' });
       const list = response.ok ? await response.json() : [];
       const box = $('assets');
       box.innerHTML = '';
+
       list.forEach(a => {
-        const img = document.createElement('img');
-        img.src = a.url;
-        img.title = a.name;
-        img.addEventListener('click', () => addImageFromUrl(a.url));
-        box.appendChild(img);
+        const wrap = document.createElement('div');
+        wrap.className = 'asset';
+
+        let thumb;
+        if (a.kind === 'video') {
+          thumb = document.createElement('video');
+          thumb.muted = true;
+          thumb.preload = 'metadata';
+        } else {
+          thumb = document.createElement('img');
+        }
+        thumb.src = a.url;
+        thumb.title = a.name;
+        thumb.draggable = true;
+        thumb.addEventListener('click', () => useAsset(a));
+        // Dragging adds THIS file where you drop it (it is not uploaded again)
+        thumb.addEventListener('dragstart', e => {
+          e.dataTransfer.setData('application/x-asset', JSON.stringify({ url: a.url, kind: a.kind, name: a.name }));
+          e.dataTransfer.effectAllowed = 'copy';
+        });
+
+        const del = document.createElement('button');
+        del.className = 'del';
+        del.textContent = '\u2715';
+        del.title = 'Delete this file';
+        del.addEventListener('click', e => { e.stopPropagation(); deleteAsset(a); });
+
+        wrap.appendChild(thumb);
+        wrap.appendChild(del);
+        box.appendChild(wrap);
       });
     } catch { /* the list stays empty */ }
   }
 
+  async function deleteAsset(a) {
+    if (JSON.stringify(design).includes(a.url)) {
+      setStatus(`"${fileLabel(a.url)}" is used in this design. Remove it from the design first.`);
+      return;
+    }
+    if (!confirm(`Delete "${fileLabel(a.url)}" from the list and from disk?`)) return;
+
+    try {
+      const response = await fetch('/api/assets?name=' + encodeURIComponent(a.name), { method: 'DELETE' });
+      if (response.status === 409) { setStatus(await response.text()); return; }
+      if (!response.ok && response.status !== 404) throw new Error('Error ' + response.status);
+      await loadAssets();
+    } catch (err) {
+      setStatus('Could not delete: ' + err.message);
+    }
+  }
+
+  async function cleanupAssets() {
+    if (!confirm('Delete every picture and video that no overlay uses?\n\nFiles used by a saved overlay, or by the design you are editing, are kept.')) return;
+
+    try {
+      const response = await fetch('/api/assets/cleanup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(assetNamesInDesign())
+      });
+      const info = await response.json();
+      setStatus(`Removed ${info.removed} unused file(s).`);
+      await loadAssets();
+    } catch (err) {
+      setStatus('Clean up failed: ' + err.message);
+    }
+  }
+
   async function uploadFiles(files) {
     for (const file of files) {
-      if (!/\.(png|jpe?g|webp|gif|svg)$/i.test(file.name)) {
-        setStatus('Skipped ' + file.name + ' (not an image).');
+      if (!/\.(png|jpe?g|webp|gif|svg|webm)$/i.test(file.name)) {
+        setStatus('Skipped ' + file.name + ' (use an image or a WebM video).');
         continue;
       }
       try {
@@ -706,7 +1073,7 @@
         if (!response.ok) throw new Error(await response.text());
         const info = await response.json();
         await loadAssets();
-        addImageFromUrl(info.url);
+        useAsset({ url: info.url, kind: /\.webm$/i.test(info.name) ? 'video' : 'image' });
       } catch (err) {
         setStatus('Upload failed: ' + err.message);
       }
@@ -714,25 +1081,64 @@
   }
 
   // ---------- Buttons, keyboard, drag and drop ----------
+  const panelButtons = document.querySelectorAll('.inspector-switch button');
+  for (const button of panelButtons) {
+    button.addEventListener('click', () => {
+      for (const item of panelButtons) {
+        const active = item === button;
+        item.setAttribute('aria-pressed', String(active));
+        $(item.dataset.panel).hidden = !active;
+      }
+      $('right').scrollTop = 0;
+      if (button.dataset.panel === 'bindings') $('ph-filter').focus();
+    });
+  }
+  $('btn-duplicate').addEventListener('click', duplicateSelected);
+  $('btn-undo').addEventListener('click', undo);
   $('btn-image').addEventListener('click', () => $('file').click());
   $('file').addEventListener('change', e => { uploadFiles([...e.target.files]); e.target.value = ''; });
+  $('btn-hero').addEventListener('click', openHeroDialog);
   $('btn-rect').addEventListener('click', newRect);
   $('btn-text').addEventListener('click', () => newText());
+  $('btn-timer').addEventListener('click', newTimer);
+  $('btn-ads').addEventListener('click', newAdLoop);
   $('btn-play').addEventListener('click', playAnimation);
+  $('btn-cleanup').addEventListener('click', cleanupAssets);
   $('ph-filter').addEventListener('input', renderPlaceholders);
+
+  $('hero-filter').addEventListener('input', renderHeroList);
+  $('hero-close').addEventListener('click', closeHeroDialog);
+  $('hero-dialog').addEventListener('click', e => { if (e.target.id === 'hero-dialog') closeHeroDialog(); });
 
   $('zoom').addEventListener('change', e => { zoom = e.target.value; applyZoom(); });
   $('chk-names').addEventListener('change', e => { showNames = e.target.checked; renderStage(); });
   $('chk-guides').addEventListener('change', e => $('wrap').classList.toggle('guides', e.target.checked));
-  window.addEventListener('resize', applyZoom);
+  new ResizeObserver(applyZoom).observe($('viewport'));
 
-  $('viewport').addEventListener('dragover', e => e.preventDefault());
+  $('viewport').addEventListener('dragover', e => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; });
   $('viewport').addEventListener('drop', e => {
     e.preventDefault();
+
+    // A picture dragged from the "Images and videos" list: add that file, do not upload it again
+    const raw = e.dataTransfer.getData('application/x-asset');
+    if (raw) {
+      try {
+        const asset = JSON.parse(raw);
+        const rect = $('wrap').getBoundingClientRect();
+        useAsset(asset, { x: (e.clientX - rect.left) / scale, y: (e.clientY - rect.top) / scale });
+      } catch { /* ignore a damaged drop */ }
+      return;
+    }
+
+    // Files dragged from Explorer
     uploadFiles([...e.dataTransfer.files]);
   });
 
   window.addEventListener('keydown', e => {
+    if (!$('hero-dialog').hidden) {
+      if (e.key === 'Escape') closeHeroDialog();
+      return;
+    }
     if (previewing) return;
 
     const tag = (e.target.tagName || '').toLowerCase();
@@ -771,12 +1177,14 @@
   // ---------- Start ----------
   async function init() {
     try {
-      const [designResponse, sampleResponse] = await Promise.all([
+      const [designResponse, sampleResponse, heroResponse] = await Promise.all([
         fetch('/api/overlays/' + encodeURIComponent(key), { cache: 'no-store' }),
-        fetch('/api/dummydata', { cache: 'no-store' })
+        fetch('/api/dummydata', { cache: 'no-store' }),
+        fetch('/api/heroes', { cache: 'no-store' })
       ]);
       if (designResponse.ok) design = await designResponse.json();
       sample = sampleResponse.ok ? await sampleResponse.json() : {};
+      heroes = heroResponse.ok ? await heroResponse.json() : [];
     } catch (err) {
       setStatus('Could not reach the app: ' + err.message);
     }
@@ -789,6 +1197,7 @@
     history = [snapshot()];
     dirty = false;
 
+    setupDuration();
     renderPlaceholders();
     await loadAssets();
     renderAll();

@@ -1,79 +1,100 @@
 <!DOCTYPE html>
 <html lang="en">
-	<head>
-		<meta charset="utf-8">
-			<title>Overlay editor</title>
-			<link rel="stylesheet" href="/overlay/design.css">
-				<link rel="stylesheet" href="/editor/editor.css">
+<head>
+  <meta charset="utf-8">
+  <title>Overlay editor</title>
+  <link rel="stylesheet" href="/overlay/design.css">
+  <link rel="stylesheet" href="/editor/editor.css">
 </head>
-	<body>
-		<div id="app">
+<body>
+<div id="app">
 
-			<!-- Left: add elements, the list of elements, uploaded images -->
-			<aside id="left">
-				<h3>Add</h3>
-				<div class="btns">
-					<button id="btn-image">Image...</button>
-					<button id="btn-rect">Rectangle</button>
-					<button id="btn-text">Text</button>
-				</div>
-				<input type="file" id="file" accept="image/*" multiple="" hidden="">
-					<p class="hint">Tip: drag a PNG from Explorer onto the canvas.</p>
+  <!-- Left: add elements, the list of elements, uploaded images and videos -->
+  <aside id="left">
+    <h3>Add element</h3>
+    <div class="btns">
+      <button id="btn-image">Image / video...</button>
+      <button id="btn-hero">Hero art...</button>
+      <button id="btn-rect">Rectangle</button>
+      <button id="btn-text">Text</button>
+      <button id="btn-timer">Timer</button>
+      <button id="btn-ads">Looping ads</button>
+    </div>
+    <input type="file" id="file" accept="image/*,video/webm" multiple hidden>
+    <p class="hint">Tip: drag a PNG or WebM from Explorer onto the canvas.</p>
 
-					<h3>Elements</h3>
-					<p class="hint">Top of the list = in front.</p>
-					<div id="layers"></div>
+    <div class="head"><h3>Layers</h3><button id="btn-duplicate" disabled title="Duplicate selected layer (Ctrl+D)">Duplicate</button></div>
+    <p class="hint">Front layers appear first.</p>
+    <div id="layers"></div>
 
-					<h3>Images</h3>
-					<div id="assets"></div>
-				</aside>
+    <div class="head">
+      <h3>Images and videos</h3>
+      <button id="btn-cleanup" title="Delete every file that no overlay uses">Remove unused</button>
+    </div>
+    <p class="hint">Click one to add it, or drag it onto the canvas. Hover a picture and click the cross to delete it. With a Looping ads element selected, a click adds it to that loop.</p>
+    <div id="assets"></div>
+  </aside>
 
-			<!-- Center: the 1920x1080 canvas -->
-			<main id="center">
-				<div id="toolbar">
-					<label>
-						Zoom
-						<select id="zoom">
-							<option value="fit">Fit</option>
-							<option value="0.25">25%</option>
-							<option value="0.5">50%</option>
-							<option value="0.75">75%</option>
-							<option value="1">100%</option>
-						</select>
-					</label>
-					<label>
-						<input type="checkbox" id="chk-names"> Show placeholder names
-					</label>
-					<label>
-						<input type="checkbox" id="chk-guides"> Guides
-					</label>
-					<button id="btn-play">Play animation</button>
-					<span id="status"></span>
-				</div>
-				<div id="viewport">
-					<div id="scaler">
-						<div id="wrap">
-							<div id="stage"></div>
-							<div id="sel"></div>
-						</div>
-					</div>
-				</div>
-			</main>
+  <!-- Center: the 1920x1080 canvas -->
+  <main id="center">
+    <div id="toolbar">
+      <label>Zoom
+        <select id="zoom">
+          <option value="fit">Fit</option>
+          <option value="0.25">25%</option>
+          <option value="0.5">50%</option>
+          <option value="0.75">75%</option>
+          <option value="1">100%</option>
+        </select>
+      </label>
+      <label><input type="checkbox" id="chk-names"> Show placeholder names</label>
+      <label><input type="checkbox" id="chk-guides"> Guides</label>
+      <label id="lbl-duration" hidden title="How long this short overlay stays on screen. Empty = the default from Settings.">
+        Show for <input type="number" id="duration" min="0.5" max="60" step="0.5" placeholder="default"> seconds
+      </label>
+      <button id="btn-play">Preview animation</button>
+      <button id="btn-undo" disabled title="Undo the last edit (Ctrl+Z)">Undo</button>
+    </div>
+    <div id="viewport">
+      <div id="scaler">
+        <div id="wrap">
+          <div id="stage"></div>
+          <div id="sel"></div>
+        </div>
+      </div>
+    </div>
+    <footer><span>1920 × 1080</span><span id="status" role="status"></span></footer>
+  </main>
 
-			<!-- Right: properties and placeholders -->
-			<aside id="right">
-				<h3>Properties</h3>
-				<div id="props"></div>
+  <!-- Right: properties and placeholders -->
+  <aside id="right">
+    <div class="inspector-switch" role="group" aria-label="Inspector view">
+      <button data-panel="props" aria-pressed="true">Properties</button>
+      <button data-panel="animations" aria-pressed="false">Animation</button>
+      <button data-panel="bindings" aria-pressed="false">Placeholders</button>
+    </div>
+    <div id="props"></div>
+    <div id="animations" hidden></div>
+    <div id="bindings" hidden>
+    <p class="hint">Click one to add it. With a matching element selected, it is applied to that element.</p>
+    <input id="ph-filter" aria-label="Search placeholders" placeholder="Search placeholders...">
+    <div id="phs"></div>
+    </div>
+  </aside>
 
-				<h3>Placeholders</h3>
-				<p class="hint">Click one to add it. With a matching element selected, it is applied to that element.</p>
-				<input id="ph-filter" placeholder="Search placeholders...">
-					<div id="phs"></div>
-				</aside>
+</div>
 
-		</div>
+<!-- Hero art chooser -->
+<div id="hero-dialog" hidden>
+  <div class="dlg">
+    <h3>Hero art from your Database</h3>
+    <input id="hero-filter" placeholder="Search heroes...">
+    <div id="hero-list"></div>
+    <button id="hero-close">Close</button>
+  </div>
+</div>
 
-		<script src="/overlay/renderer.js"></script>
-		<script src="/editor/editor.js"></script>
-	</body>
+<script src="/overlay/renderer.js"></script>
+<script src="/editor/editor.js"></script>
+</body>
 </html>

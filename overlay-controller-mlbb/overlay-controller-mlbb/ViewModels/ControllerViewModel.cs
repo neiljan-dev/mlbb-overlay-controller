@@ -20,7 +20,8 @@ public partial class ControllerViewModel : ObservableObject, IRecipient<MatchCha
     public GameStateViewModel GameState { get; }
     public OverlayTesterViewModel OverlayTester { get; }
     public HotkeyService Hotkeys { get; }
-    public string MatchSummary { get; }
+    public string MatchSummary => $"{_match.State.Team1.Name}  vs  {_match.State.Team2.Name}";
+    public string SeriesSummary => $"{_match.State.Format}   ·   Game {_match.State.GameNumber}   ·   Series {_match.State.SeriesScore1} – {_match.State.SeriesScore2}";
 
     /// <summary>A red warning while test mode is on, so you never forget it during a live stream.</summary>
     public string TestModeBanner => _match.State.TestMode ? "TEST MODE: overlays use dummy data" : "";
@@ -41,13 +42,15 @@ public partial class ControllerViewModel : ObservableObject, IRecipient<MatchCha
         OverlayTester = overlayTester;
         Hotkeys = hotkeys;
 
-        var state = match.State;
-        MatchSummary = $"{state.Team1.Name}  vs  {state.Team2.Name}   |   {state.Format}";
-
         WeakReferenceMessenger.Default.RegisterAll(this);
     }
 
-    public void Receive(MatchChangedMessage message) => OnPropertyChanged(nameof(TestModeBanner));
+    public void Receive(MatchChangedMessage message)
+    {
+        OnPropertyChanged(nameof(TestModeBanner));
+        OnPropertyChanged(nameof(MatchSummary));
+        OnPropertyChanged(nameof(SeriesSummary));
+    }
 
     private async Task Run(Func<Task> action, string message)
     {

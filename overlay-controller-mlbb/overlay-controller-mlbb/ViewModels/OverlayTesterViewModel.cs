@@ -6,7 +6,7 @@ using MlbbOverlay.Services;
 
 namespace MlbbOverlay.ViewModels;
 
-/// <summary>Section 3 of the Controller: test mode and a Play button for every overlay (standard and custom).</summary>
+/// <summary>Section 3 of the Controller: the overlays you added yourself, each with a Play button, and test mode.</summary>
 public partial class OverlayTesterViewModel : ObservableObject, IRecipient<MatchChangedMessage>
 {
     private readonly MatchStateService _match;
@@ -14,8 +14,11 @@ public partial class OverlayTesterViewModel : ObservableObject, IRecipient<Match
     private readonly OverlayDirector _director;
     private readonly DialogService _dialogs;
 
-    /// <summary>The standard overlays, then the ones you added in the editor.</summary>
+    /// <summary>Only the custom overlays. The standard ones are triggered by the Game State buttons.</summary>
     public IReadOnlyList<OverlayInfo> Overlays { get; }
+
+    public bool HasCustom => Overlays.Count > 0;
+    public bool HasNoCustom => Overlays.Count == 0;
 
     /// <summary>Test mode: every overlay is filled with dummy data.</summary>
     public bool TestMode
@@ -41,13 +44,10 @@ public partial class OverlayTesterViewModel : ObservableObject, IRecipient<Match
         _director = director;
         _dialogs = dialogs;
 
-        var list = OverlayCatalog.All.ToList();
-        foreach (var definition in overlays.GetAll())
-        {
-            if (list.All(item => item.Key != definition.Key))
-                list.Add(new OverlayInfo(definition.Key, definition.DisplayName + " (custom)", definition.Layer));
-        }
-        Overlays = list;
+        Overlays = overlays.GetAll()
+            .Where(definition => OverlayCatalog.All.All(info => info.Key != definition.Key))
+            .Select(definition => new OverlayInfo(definition.Key, definition.DisplayName, definition.Layer))
+            .ToList();
 
         WeakReferenceMessenger.Default.RegisterAll(this);
     }

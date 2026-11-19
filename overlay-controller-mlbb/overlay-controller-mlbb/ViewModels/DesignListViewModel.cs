@@ -14,11 +14,14 @@ public record DesignListItem(string Key, string Label, string Layer, string Stat
     public string ResetText => IsCustom ? "Delete" : "Reset";
 }
 
-/// <summary>The Design x Animation screen: the list of all overlays.</summary>
+/// <summary>The Design x Animation screen: the list of all overlays, and overlay packs.</summary>
 public partial class DesignListViewModel : ObservableObject
 {
+    private const string PackFilter = "Overlay pack (*.mlbbpack)|*.mlbbpack";
+
     private readonly Navigator _navigator;
     private readonly OverlayService _overlays;
+    private readonly OverlayPackService _packs;
     private readonly WebServerHost _server;
     private readonly MatchStateService _match;
     private readonly GameActionService _actions;
@@ -26,11 +29,13 @@ public partial class DesignListViewModel : ObservableObject
 
     public ObservableCollection<DesignListItem> Items { get; } = new();
 
-    public DesignListViewModel(Navigator navigator, OverlayService overlays, WebServerHost server,
-                               MatchStateService match, GameActionService actions, DialogService dialogs)
+    public DesignListViewModel(Navigator navigator, OverlayService overlays, OverlayPackService packs,
+                               WebServerHost server, MatchStateService match, GameActionService actions,
+                               DialogService dialogs)
     {
         _navigator = navigator;
         _overlays = overlays;
+        _packs = packs;
         _server = server;
         _match = match;
         _actions = actions;
@@ -130,6 +135,69 @@ public partial class DesignListViewModel : ObservableObject
         catch (Exception ex)
         {
             _dialogs.Error(ex.Message);
+        }
+    }
+
+    // ---------- Overlay packs ----------
+
+    [RelayCommand]
+    private void ExportPack()
+    {
+        if (_overlays.GetAll().Count == 0)
+        {
+            _dialogs.Info("There are no designed overlays to export yet.");
+            return;
+        }
+
+        var path = _dialogs.PickSaveFile(PackFilter, "overlays.mlbbpack");
+        if (path == null) return;
+
+        try
+        {
+            var result = _packs.Export(path);
+            var message = $"Exported {result.Overlays} overlay(s) and {result.Assets} image/video file(s) to:\n{path}";
+            if (result.HeroArtElements > 0)
+                message += "\n\nNote: hero pictures are not inside the pack. They show up on another PC only if the " +
+                           "same hero images (same file names) are imported into its Database.";
+            _dialogs.Info(message, "Pack exported");
+        }
+        catch (Exception ex)
+        {
+            _dialogs.Error("Could not export the pack:\n\n" + ex.Message);
+        }
+    }
+
+    [RelayCommand]
+    private void ImportPack()
+    {
+        var path = _dialogs.PickOpenFile(PackFilter);
+        if (path == null) return;
+
+        try
+        {
+            var info = _packs.Inspect(path);
+            var overwrite = false;
+
+            var conflicts = info.Overlays.Where(o => o.Exists).ToList();
+            if (conflicts.Count > 0)
+            {
+                var names = string.Join(", ", conflicts.Take(8).Select(o => o.Name));
+                if (conflicts.Count > 8) names += ", ...";
+
+                overwrite = _dialogs.Confirm(
+                    $"{conflicts.Count} overlay(s) in this pack already exist here:\n{names}\n\n" +
+                    "Yes = replace them with the ones from the pack.\nNo = keep yours and skip those.",
+                    "Overlays already exist");
+            }
+
+            var result = _packs.Import(path, overwrite);
+            Load();
+            _dialogs.Info($"Imported: {result.Imported}\nSkipped: {result.Skipped}\nNew image/video files: {result.Assets}",
+                          "Pack imported");
+        }
+        catch (Exception ex)
+        {
+            _dialogs.Error("Could not import the pack:\n\n" + ex.Message);
         }
     }
 }

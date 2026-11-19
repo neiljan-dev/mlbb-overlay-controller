@@ -11,6 +11,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Logging;
 using MlbbOverlay.Models;
+using System.Security.Cryptography;
 
 namespace MlbbOverlay.Services;
 
@@ -29,6 +30,11 @@ public partial class WebServerHost : ObservableObject
 
     /// <summary>Set by the app: sample values for every placeholder (used by the editor).</summary>
     public Func<Dictionary<string, string>>? SampleDataProvider { get; set; }
+
+    /// <summary>Set by the app: the list of heroes with their picture URLs (used by the editor).</summary>
+    public Func<object>? HeroListProvider { get; set; }
+    /// <summary>Set by the app: is this image/video used by a saved overlay?</summary>
+    public Func<string, bool>? AssetUsageProvider { get; set; }
 
     [ObservableProperty] private string _statusText = "Overlay server: starting...";
     [ObservableProperty] private bool _isRunning;
@@ -133,18 +139,23 @@ public partial class WebServerHost : ObservableObject
             // The images already uploaded for overlays
             app.MapGet("/api/assets", async (HttpContext context) =>
             {
-                string[] images = [".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg"];
+                string[] images = [".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg", ".webm"];
                 var files = new DirectoryInfo(AppPaths.OverlayAssets).GetFiles()
                     .Where(f => images.Contains(f.Extension.ToLowerInvariant()))
                     .OrderByDescending(f => f.LastWriteTimeUtc)
-                    .Select(f => new { name = f.Name, url = "/media/assets/" + Uri.EscapeDataString(f.Name) });
-
+                    .Select(f => new
+                    {
+                        name = f.Name,
+                        url = "/media/assets/" + Uri.EscapeDataString(f.Name),
+                        kind = f.Extension.ToLowerInvariant() == ".webm" ? "video" : "image"
+                    });
                 context.Response.ContentType = "application/json; charset=utf-8";
                 context.Response.Headers["Cache-Control"] = "no-store";
                 await context.Response.WriteAsync(JsonSerializer.Serialize(files));
             });
 
-            // Upload an image (the file is the request body, the name is in ?name=)
+            // Upload an image or video (the file is the request body, the name is in ?name=).
+            // A file identical to one you already have is not stored twice.
             app.MapPost("/api/assets", async (HttpContext context) =>
             {
                 string[] allowed = [".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg", ".webm"];
@@ -162,10 +173,43 @@ public partial class WebServerHost : ObservableObject
                     .Select(c => char.IsLetterOrDigit(c) || c == '-' || c == '_' ? c : '_'));
                 if (safe.Length == 0) safe = "image";
 
-                var fileName = $"{Guid.NewGuid().ToString("N")[..6]}_{safe}{extension}";
-                await using (var file = File.Create(Path.Combine(AppPaths.OverlayAssets, fileName)))
+                // Save to a temporary file first
+                var temp = Path.Combine(AppPaths.OverlayAssets, Guid.NewGuid().ToString("N") + ".upload");
+                await using (var tempFile = File.Create(temp))
                 {
-                    await context.Request.Body.CopyToAsync(file);
+                    await context.Request.Body.CopyToAsync(tempFile);
+                }
+
+                var length = new FileInfo(temp).Length;
+                byte[] hash;
+                await using (var tempStream = File.OpenRead(temp))
+                {
+                    hash = await SHA256.HashDataAsync(tempStream);
+                }
+
+                // Do we already have this exact file?
+                string? fileName = null;
+                foreach (var existing in new DirectoryInfo(AppPaths.OverlayAssets).GetFiles())
+                {
+                    if (existing.Extension.ToLowerInvariant() == ".upload" || existing.Length != length) continue;
+
+                    await using var existingStream = existing.OpenRead();
+                    var existingHash = await SHA256.HashDataAsync(existingStream);
+                    if (existingHash.AsSpan().SequenceEqual(hash.AsSpan()))
+                    {
+                        fileName = existing.Name;
+                        break;
+                    }
+                }
+
+                if (fileName != null)
+                {
+                    File.Delete(temp);
+                }
+                else
+                {
+                    fileName = $"{Guid.NewGuid().ToString("N")[..6]}_{safe}{extension}";
+                    File.Move(temp, Path.Combine(AppPaths.OverlayAssets, fileName));
                 }
 
                 context.Response.ContentType = "application/json; charset=utf-8";
@@ -173,6 +217,55 @@ public partial class WebServerHost : ObservableObject
                     new { name = fileName, url = "/media/assets/" + Uri.EscapeDataString(fileName) }));
             });
 
+            // Delete one uploaded file (refused if a saved overlay uses it)
+            app.MapDelete("/api/assets", async (HttpContext context) =>
+            {
+                var name = Path.GetFileName(context.Request.Query["name"].ToString());
+                var path = Path.Combine(AppPaths.OverlayAssets, name);
+
+                if (name.Length == 0 || !File.Exists(path))
+                {
+                    context.Response.StatusCode = 404;
+                    return;
+                }
+                if (AssetUsageProvider?.Invoke(name) == true)
+                {
+                    context.Response.StatusCode = 409;
+                    await context.Response.WriteAsync("A saved overlay uses this file. Remove it from that overlay first.");
+                    return;
+                }
+
+                File.Delete(path);
+                context.Response.StatusCode = 204;
+            });
+
+            // Delete every file that no saved overlay uses. The body lists names to keep (used by the design being edited).
+            app.MapPost("/api/assets/cleanup", async (HttpContext context) =>
+            {
+                var keep = (await JsonSerializer.DeserializeAsync<string[]>(context.Request.Body) ?? [])
+                    .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+                var removed = 0;
+                foreach (var file in new DirectoryInfo(AppPaths.OverlayAssets).GetFiles())
+                {
+                    if (file.Extension.ToLowerInvariant() == ".upload" || keep.Contains(file.Name)) continue;
+                    if (AssetUsageProvider?.Invoke(file.Name) == true) continue;
+
+                    try { file.Delete(); removed++; }
+                    catch { /* in use: leave it */ }
+                }
+
+                context.Response.ContentType = "application/json; charset=utf-8";
+                await context.Response.WriteAsync(JsonSerializer.Serialize(new { removed }));
+            });
+            // The heroes of your Database (for "Hero art" in the editor)
+            app.MapGet("/api/heroes", async (HttpContext context) =>
+            {
+                var list = HeroListProvider?.Invoke() ?? Array.Empty<object>();
+                context.Response.ContentType = "application/json; charset=utf-8";
+                context.Response.Headers["Cache-Control"] = "no-store";
+                await context.Response.WriteAsync(JsonSerializer.Serialize(list));
+            });
             app.MapHub<OverlayHub>("/hub");
 
             await app.StartAsync();

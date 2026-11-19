@@ -2,7 +2,7 @@
 
 namespace MlbbOverlay.Models;
 
-public enum SeriesFormat { BO1, BO3, BO5 }
+public enum SeriesFormat { BO1, BO3, BO5, BO7 }
 
 public enum GameState { DraftPick, Ingame, Postgame, Neiljan }
 
@@ -115,7 +115,8 @@ public class MatchState
     {
         SeriesFormat.BO1 => 1,
         SeriesFormat.BO3 => 2,
-        _ => 3
+        SeriesFormat.BO5 => 3,
+        _ => 4
     };
 
     // ---- Helpers: teamIndex is 1 or 2 ----

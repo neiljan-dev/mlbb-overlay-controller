@@ -19,7 +19,8 @@ public partial class EditorViewModel : ObservableObject
     public string Title { get; }
     public string Layer { get; }
 
-    public string EditorUrl => $"http://127.0.0.1:{_server.Port}/editor?key={Uri.EscapeDataString(Key)}";
+    public string EditorUrl =>
+    $"http://127.0.0.1:{_server.Port}/editor?key={Uri.EscapeDataString(Key)}&layer={Uri.EscapeDataString(Layer)}";
 
     /// <summary>Set by the view, so this class can read the design out of the editor page.</summary>
     public IEditorBridge? Bridge { get; set; }

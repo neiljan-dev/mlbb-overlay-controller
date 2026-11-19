@@ -9,8 +9,14 @@
         </Grid.RowDefinitions>
 
         <DockPanel>
-            <Button DockPanel.Dock="Right" Content="+ Add overlay" Style="{StaticResource AccentButton}"
-                    Command="{Binding AddCommand}"/>
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <Button Content="Import pack..." Style="{StaticResource SmallButton}"
+                        Command="{Binding ImportPackCommand}"/>
+                <Button Content="Export pack..." Style="{StaticResource SmallButton}" Margin="8,0,0,0"
+                        Command="{Binding ExportPackCommand}"/>
+                <Button Content="+ Add overlay" Style="{StaticResource AccentButton}" Margin="8,0,0,0"
+                        Command="{Binding AddCommand}"/>
+            </StackPanel>
             <StackPanel Orientation="Horizontal">
                 <Button Content="Back" Command="{Binding BackCommand}" Style="{StaticResource SmallButton}"/>
                 <TextBlock Text="Design x Animation" Style="{StaticResource TitleText}"

@@ -61,4 +61,16 @@ public class OverlayService
         // kill.2 ... kill.5 share kill.html
         return Regex.IsMatch(key, @"^kill\.\d+$") && File.Exists(Path.Combine(folder, "kill.html"));
     }
+
+    /// <summary>Does any saved overlay use this image or video (by file name)?</summary>
+    public bool IsAssetUsed(string fileName)
+    {
+        var url = "/media/assets/" + Uri.EscapeDataString(fileName);
+
+        using var db = new AppDbContext();
+        return db.OverlayDefinitions.AsNoTracking()
+                 .Select(o => o.DesignJson)
+                 .AsEnumerable()
+                 .Any(json => json.Contains(url));
+    }
 }
