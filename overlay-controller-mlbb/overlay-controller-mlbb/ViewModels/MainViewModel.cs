@@ -13,13 +13,15 @@ public partial class MainViewModel
     public Navigator Navigator { get; }
     public ObsService Obs { get; }
     public WebServerHost Server { get; }
+    public AutoSaveService AutoSave { get; }
 
     public MainViewModel(Navigator navigator, ObsService obs, WebServerHost server,
-                         DialogService dialogs, IServiceProvider provider)
+                         DialogService dialogs, IServiceProvider provider, AutoSaveService autoSave)
     {
         Navigator = navigator;
         Obs = obs;
         Server = server;
+        AutoSave = autoSave;
         _dialogs = dialogs;
         _provider = provider;
 

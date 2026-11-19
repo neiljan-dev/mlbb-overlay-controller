@@ -12,8 +12,9 @@
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
+        <DockPanel><Label Target="{Binding ElementName=SearchBox}" Content="_Search heroes" VerticalAlignment="Center" Margin="0,0,8,0"/>
         <TextBox x:Name="SearchBox" Height="36" VerticalContentAlignment="Center"
-                 Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"/>
+                 Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"/></DockPanel>
 
         <ScrollViewer Grid.Row="1" Margin="0,12" VerticalScrollBarVisibility="Auto">
             <ItemsControl ItemsSource="{Binding Heroes}">
@@ -24,7 +25,7 @@
                 </ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
-                        <Button Style="{StaticResource TileButton}" Width="104"
+                        <Button AutomationProperties.Name="{Binding Name}" ToolTip="{Binding Name}" Style="{StaticResource TileButton}" Width="104"
                                 Command="{Binding DataContext.PickCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                 CommandParameter="{Binding}">
                             <StackPanel>

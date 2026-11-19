@@ -1,4 +1,6 @@
 ﻿using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Windows.Data;
 using System.Text.RegularExpressions;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -29,6 +31,13 @@ public partial class DesignListViewModel : ObservableObject
 
     public ObservableCollection<DesignListItem> Items { get; } = new();
 
+    public ICollectionView VisibleItems { get; }
+
+    [ObservableProperty]
+    private string _searchText = "";
+
+    partial void OnSearchTextChanged(string value) => VisibleItems.Refresh();
+
     public DesignListViewModel(Navigator navigator, OverlayService overlays, OverlayPackService packs,
                                WebServerHost server, MatchStateService match, GameActionService actions,
                                DialogService dialogs)
@@ -41,6 +50,10 @@ public partial class DesignListViewModel : ObservableObject
         _actions = actions;
         _dialogs = dialogs;
 
+        VisibleItems = CollectionViewSource.GetDefaultView(Items);
+        VisibleItems.Filter = value => value is DesignListItem item &&
+            (item.Label.Contains(SearchText.Trim(), StringComparison.OrdinalIgnoreCase) ||
+             item.Key.Contains(SearchText.Trim(), StringComparison.OrdinalIgnoreCase));
         Load();
     }
 
@@ -124,7 +137,7 @@ public partial class DesignListViewModel : ObservableObject
 
         var question = item.IsCustom
             ? $"Delete the overlay \"{item.Label}\"?"
-            : $"Remove your design of \"{item.Label}\"?\n\nThe overlay goes back to its hand-coded file (or the placeholder card).";
+            : $"Remove your design of \"{item.Label}\"?\n\nThe overlay goes back to its hand-coded file, if available.";
         if (!_dialogs.Confirm(question, "Please confirm")) return;
 
         try

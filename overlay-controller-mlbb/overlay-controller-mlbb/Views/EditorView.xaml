@@ -10,29 +10,30 @@
 
         <Border Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource LineBrush}"
                 BorderThickness="0,0,0,1" Padding="16,10">
+            <StackPanel>
             <DockPanel>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                     <CheckBox Content="Test mode (dummy data)" IsChecked="{Binding TestMode}"
                               VerticalAlignment="Center" Margin="0,0,12,0"/>
-                    <Button Content="Play in OBS" Style="{StaticResource SmallButton}" Height="32"
+                    <Button Content="Play in OBS" ToolTip="Save this design and show it on the OBS overlay" Style="{StaticResource SmallButton}" Height="32"
                             Command="{Binding PlayInObsCommand}"/>
                     <Button Content="Save" Style="{StaticResource SmallButton}" Height="32" Margin="8,0,0,0"
                             Command="{Binding SaveCommand}"/>
-                    <Button Content="Save and Continue" Style="{StaticResource AccentButton}" Height="32"
+                    <Button Content="Save and close" Style="{StaticResource AccentButton}" Height="32"
                             Margin="8,0,0,0" Command="{Binding SaveAndContinueCommand}"/>
                 </StackPanel>
 
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button Content="Back" Style="{StaticResource SmallButton}" Height="32"
+                <DockPanel Margin="0,0,12,0">
+                    <Button DockPanel.Dock="Left" Content="Overlay library" Style="{StaticResource SmallButton}" Height="32"
                             Command="{Binding BackCommand}"/>
-                    <TextBlock Text="{Binding Title}" FontSize="18" FontWeight="Bold" Margin="16,0,0,0"
-                               VerticalAlignment="Center"/>
-                    <TextBlock Text="{Binding Key}" Style="{StaticResource MutedText}" Margin="10,0,0,0"
-                               VerticalAlignment="Center"/>
-                    <TextBlock Text="{Binding Message}" Foreground="#F5A623" Margin="16,0,0,0"
-                               VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-                </StackPanel>
+                    <StackPanel Margin="12,0,0,0">
+                        <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Title}" FontSize="17" FontWeight="SemiBold"/>
+                        <TextBlock Text="{Binding Key}" Style="{StaticResource MutedText}" TextTrimming="CharacterEllipsis"/>
+                    </StackPanel>
+                </DockPanel>
             </DockPanel>
+            <TextBlock Text="{Binding Message}" Foreground="#F8C574" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+            </StackPanel>
         </Border>
 
         <wv2:WebView2 Grid.Row="1" x:Name="Browser"/>

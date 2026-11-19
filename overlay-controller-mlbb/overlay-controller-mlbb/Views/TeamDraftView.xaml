@@ -32,6 +32,9 @@
                             <ContentPresenter/>
                         </Border>
                         <ControlTemplate.Triggers>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="White"/>
+                            </Trigger>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
                             </Trigger>
@@ -56,6 +59,9 @@
                             <ContentPresenter/>
                         </Grid>
                         <ControlTemplate.Triggers>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Ring" Property="Stroke" Value="White"/>
+                            </Trigger>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Ring" Property="Stroke" Value="{StaticResource AccentBrush}"/>
                             </Trigger>
@@ -94,8 +100,9 @@
                                 <StackPanel Margin="3,0">
                                     <Button Style="{StaticResource PickSlotButton}"
                                             Command="{Binding PickCommand}"
-                                            ToolTip="Click: choose a hero. Right-click: clear the slot.">
+                                            AutomationProperties.Name="{Binding AccessibleName}" ToolTip="Choose a hero. Right-click or press Delete to clear.">
                                         <Button.InputBindings>
+                                            <KeyBinding Key="Delete" Command="{Binding ClearCommand}"/>
                                             <MouseBinding MouseAction="RightClick" Command="{Binding ClearCommand}"/>
                                         </Button.InputBindings>
                                         <Grid>
@@ -127,9 +134,10 @@
                             <DataTemplate>
                                 <Button Style="{StaticResource BanSlotButton}"
                                         Command="{Binding PickCommand}"
-                                        ToolTip="Click: choose a hero. Right-click: clear the slot.">
+                                        AutomationProperties.Name="{Binding AccessibleName}" ToolTip="Choose a hero. Right-click or press Delete to clear.">
                                     <Button.InputBindings>
-                                        <MouseBinding MouseAction="RightClick" Command="{Binding ClearCommand}"/>
+                                        <KeyBinding Key="Delete" Command="{Binding ClearCommand}"/>
+                                            <MouseBinding MouseAction="RightClick" Command="{Binding ClearCommand}"/>
                                     </Button.InputBindings>
                                     <Grid>
                                         <TextBlock Style="{StaticResource PlusText}" FontSize="20"/>

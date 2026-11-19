@@ -54,7 +54,7 @@ public partial class EditorView : UserControl, IEditorBridge
         if (Browser.CoreWebView2 == null) return null;
 
         var raw = await Browser.CoreWebView2.ExecuteScriptAsync(
-            "window.editor ? JSON.stringify(window.editor.getDesign()) : null");
+            "(() => { const design = window.editor?.getDesign(); return design ? JSON.stringify(design) : null; })()");
 
         // The answer is a JSON string that contains our JSON text
         return string.IsNullOrEmpty(raw) || raw == "null" ? null : JsonSerializer.Deserialize<string>(raw);

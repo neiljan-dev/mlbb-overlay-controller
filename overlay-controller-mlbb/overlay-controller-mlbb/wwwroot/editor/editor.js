@@ -35,6 +35,7 @@
   let zoom = 'fit';
   let showNames = false;
   let dirty = false;
+  let ready = false;
   let previewing = false;   // true while "Play animation" runs
   let history = [];         // snapshots, for undo
   const inputs = {};        // property name -> { input, type } of the selected element
@@ -271,12 +272,13 @@
       const row = document.createElement('div');
       row.className = 'row' + (el.id === selectedId ? ' on' : '');
       row.innerHTML =
-        '<span class="nm"></span>' +
+        '<button class="nm" type="button"></button>' +
         '<button data-a="up" title="Bring forward">&#8593;</button>' +
         '<button data-a="down" title="Send back">&#8595;</button>' +
         '<button data-a="del" title="Delete">&#10005;</button>';
 
       const label = row.querySelector('.nm');
+      label.setAttribute('aria-pressed', String(el.id === selectedId));
       const tag = document.createElement('span');
       tag.className = 'tag';
       tag.textContent = TYPE_LABEL[el.type] || el.type;
@@ -286,7 +288,10 @@
       row.addEventListener('click', e => {
         const action = e.target.dataset.a;
         if (action) { e.stopPropagation(); layerAction(el.id, action); }
-        else select(el.id);
+        else {
+          select(el.id);
+          if (e.detail === 0) box.querySelector('.row.on .nm')?.focus();
+        }
       });
       box.appendChild(row);
     });
@@ -1008,7 +1013,11 @@
         thumb.src = a.url;
         thumb.title = a.name;
         thumb.draggable = true;
-        thumb.addEventListener('click', () => useAsset(a));
+        const choose = document.createElement('button');
+        choose.className = 'choose';
+        choose.setAttribute('aria-label', 'Add ' + a.name);
+        choose.appendChild(thumb);
+        choose.addEventListener('click', () => useAsset(a));
         // Dragging adds THIS file where you drop it (it is not uploaded again)
         thumb.addEventListener('dragstart', e => {
           e.dataTransfer.setData('application/x-asset', JSON.stringify({ url: a.url, kind: a.kind, name: a.name }));
@@ -1018,10 +1027,10 @@
         const del = document.createElement('button');
         del.className = 'del';
         del.textContent = '\u2715';
-        del.title = 'Delete this file';
+        del.title = 'Delete ' + a.name;
         del.addEventListener('click', e => { e.stopPropagation(); deleteAsset(a); });
 
-        wrap.appendChild(thumb);
+        wrap.appendChild(choose);
         wrap.appendChild(del);
         box.appendChild(wrap);
       });
@@ -1135,6 +1144,7 @@
   });
 
   window.addEventListener('keydown', e => {
+    if (!ready) return;
     if (!$('hero-dialog').hidden) {
       if (e.key === 'Escape') closeHeroDialog();
       return;
@@ -1169,13 +1179,14 @@
 
   // ---------- What the app (WPF) asks for ----------
   window.editor = {
-    getDesign: () => design,
+    getDesign: () => ready ? design : null,
     isDirty: () => dirty,
     markClean: () => { dirty = false; updateStatus(); }
   };
 
   // ---------- Start ----------
   async function init() {
+    $('app').inert = true;
     try {
       const [designResponse, sampleResponse, heroResponse] = await Promise.all([
         fetch('/api/overlays/' + encodeURIComponent(key), { cache: 'no-store' }),
@@ -1183,10 +1194,14 @@
         fetch('/api/heroes', { cache: 'no-store' })
       ]);
       if (designResponse.ok) design = await designResponse.json();
+      else if (designResponse.status !== 404) throw new Error('Overlay request failed (' + designResponse.status + ')');
       sample = sampleResponse.ok ? await sampleResponse.json() : {};
       heroes = heroResponse.ok ? await heroResponse.json() : [];
     } catch (err) {
-      setStatus('Could not reach the app: ' + err.message);
+      setStatus('Could not load this overlay. Reopen it from the overlay library. ' + err.message);
+      $('app').inert = false;
+      $('left').inert = $('right').inert = $('toolbar').inert = $('viewport').inert = true;
+      return;
     }
 
     if (!design.canvas) design.canvas = { w: 1920, h: 1080 };
@@ -1202,6 +1217,8 @@
     await loadAssets();
     renderAll();
     applyZoom();
+    ready = true;
+    $('app').inert = false;
   }
 
   init();

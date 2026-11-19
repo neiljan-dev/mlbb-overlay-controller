@@ -18,7 +18,7 @@
 
         <!-- Top bar -->
         <StackPanel Grid.Row="0" Orientation="Horizontal">
-            <Button Content="Back" Command="{Binding BackCommand}" Style="{StaticResource SmallButton}"/>
+            <Button Content="Home" Command="{Binding BackCommand}" Style="{StaticResource SmallButton}"/>
             <TextBlock Text="Database" Style="{StaticResource TitleText}"
                        Margin="20,0,0,0" VerticalAlignment="Center"/>
         </StackPanel>
@@ -30,12 +30,12 @@
                 <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
 
-            <StackPanel Orientation="Horizontal">
+            <DockPanel Margin="0,0,12,0">
                 <TextBlock Text="Search" Style="{StaticResource MutedText}"
                            VerticalAlignment="Center" Margin="0,0,10,0"/>
-                <TextBox Width="320" Height="34" VerticalContentAlignment="Center"
+                <TextBox AutomationProperties.Name="Search heroes" MaxWidth="360" Height="34" VerticalContentAlignment="Center"
                          Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"/>
-            </StackPanel>
+            </DockPanel>
 
             <StackPanel Grid.Column="1" Orientation="Horizontal">
                 <Button Content="Test picker" Command="{Binding TestPickerCommand}"
@@ -94,7 +94,7 @@
         </DataGrid>
 
         <!-- Shown only when the list is empty -->
-        <TextBlock Grid.Row="2" Text="No heroes yet. Click &quot;+ Add hero&quot; or &quot;Import folder...&quot;."
+        <TextBlock Grid.Row="2" Text="No heroes to display. Check your search or add a hero."
                    HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False">
             <TextBlock.Style>
                 <Style TargetType="TextBlock" BasedOn="{StaticResource MutedText}">

@@ -27,6 +27,8 @@ public partial class DraftSlotViewModel : ObservableObject
         }
     }
 
+    public string AccessibleName => $"{(IsBan ? "Ban" : "Pick")} {Index + 1} {Ign}, {Picked?.Name ?? "empty"}";
+
     public string HeroName => Picked?.Name ?? "";
 
     public DraftSlotViewModel(List<HeroSnapshot?> store, int index, bool isBan, string ign,
@@ -45,6 +47,7 @@ public partial class DraftSlotViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(IconFile));
         OnPropertyChanged(nameof(HeroName));
+        OnPropertyChanged(nameof(AccessibleName));
     }
 
     public void SetHero(HeroSnapshot? hero)

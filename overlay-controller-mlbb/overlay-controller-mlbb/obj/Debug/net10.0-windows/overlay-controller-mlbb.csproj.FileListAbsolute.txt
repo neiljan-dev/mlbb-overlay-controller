@@ -204,3 +204,9 @@ C:\Users\neilb\OneDrive\Documents\_Project\MLBB\mlbb-overlay-controller\overlay-
 C:\Users\neilb\OneDrive\Documents\_Project\MLBB\mlbb-overlay-controller\overlay-controller-mlbb\overlay-controller-mlbb\bin\Debug\net10.0-windows\Microsoft.Web.WebView2.Core.xml
 C:\Users\neilb\OneDrive\Documents\_Project\MLBB\mlbb-overlay-controller\overlay-controller-mlbb\overlay-controller-mlbb\bin\Debug\net10.0-windows\Microsoft.Web.WebView2.WinForms.xml
 C:\Users\neilb\OneDrive\Documents\_Project\MLBB\mlbb-overlay-controller\overlay-controller-mlbb\overlay-controller-mlbb\bin\Debug\net10.0-windows\Microsoft.Web.WebView2.Wpf.xml
+C:\Users\neilb\OneDrive\Documents\_Project\MLBB\mlbb-overlay-controller\overlay-controller-mlbb\overlay-controller-mlbb\bin\Debug\net10.0-windows\wwwroot\tournament\format.js
+C:\Users\neilb\OneDrive\Documents\_Project\MLBB\mlbb-overlay-controller\overlay-controller-mlbb\overlay-controller-mlbb\bin\Debug\net10.0-windows\wwwroot\tournament\index.html
+C:\Users\neilb\OneDrive\Documents\_Project\MLBB\mlbb-overlay-controller\overlay-controller-mlbb\overlay-controller-mlbb\bin\Debug\net10.0-windows\wwwroot\tournament\tournament.css
+C:\Users\neilb\OneDrive\Documents\_Project\MLBB\mlbb-overlay-controller\overlay-controller-mlbb\overlay-controller-mlbb\bin\Debug\net10.0-windows\wwwroot\tournament\tournament.js
+C:\Users\neilb\OneDrive\Documents\_Project\MLBB\mlbb-overlay-controller\overlay-controller-mlbb\overlay-controller-mlbb\obj\Debug\net10.0-windows\Views\BracketView.baml
+C:\Users\neilb\OneDrive\Documents\_Project\MLBB\mlbb-overlay-controller\overlay-controller-mlbb\overlay-controller-mlbb\obj\Debug\net10.0-windows\Views\BracketView.g.cs

@@ -11,7 +11,7 @@
 
         <!-- Top bar -->
         <StackPanel Grid.Row="0" Orientation="Horizontal">
-            <Button Content="Back" Command="{Binding BackCommand}" Style="{StaticResource SmallButton}"/>
+            <Button Content="Home" Command="{Binding BackCommand}" Style="{StaticResource SmallButton}"/>
             <TextBlock Text="Team Setup" Style="{StaticResource TitleText}"
                        Margin="20,0,0,0" VerticalAlignment="Center"/>
         </StackPanel>
@@ -27,7 +27,7 @@
             <StackPanel Orientation="Horizontal">
                 <TextBlock Text="Profile" Style="{StaticResource MutedText}"
                            VerticalAlignment="Center" Margin="0,0,10,0"/>
-                <ComboBox Width="240" Height="34" VerticalContentAlignment="Center"
+                <ComboBox AutomationProperties.Name="Tournament profile" Width="220" Height="34" VerticalContentAlignment="Center"
                           ItemsSource="{Binding Profiles}" DisplayMemberPath="Name"
                           SelectedItem="{Binding SelectedProfile}"/>
                 <Button Content="New" Command="{Binding NewProfileCommand}"
@@ -39,7 +39,7 @@
             <StackPanel Grid.Column="2" Orientation="Horizontal">
                 <TextBlock Text="Series" Style="{StaticResource MutedText}"
                            VerticalAlignment="Center" Margin="0,0,10,0"/>
-                <ComboBox Width="100" Height="34" VerticalContentAlignment="Center"
+                <ComboBox AutomationProperties.Name="Series format" Width="100" Height="34" VerticalContentAlignment="Center"
                           ItemsSource="{Binding Formats}" SelectedItem="{Binding Format}"/>
             </StackPanel>
         </Grid>
@@ -59,8 +59,8 @@
 
         <!-- Bottom bar -->
         <Grid Grid.Row="3" Margin="0,16,0,0">
-            <TextBlock Text="{Binding ErrorText}" Foreground="#FF6B6B" VerticalAlignment="Center"/>
-            <Button Content="Proceed" Command="{Binding ProceedCommand}"
+            <TextBlock Text="{Binding ErrorText}" Foreground="#FF9292" Margin="0,0,156,0" TextWrapping="Wrap" VerticalAlignment="Center"/>
+            <Button Content="Open controller" Command="{Binding ProceedCommand}"
                     Style="{StaticResource AccentButton}" HorizontalAlignment="Right" MinWidth="140"/>
         </Grid>
     </Grid>

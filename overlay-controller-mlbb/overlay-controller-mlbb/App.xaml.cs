@@ -55,6 +55,7 @@ public partial class App : Application
 
         services.AddSingleton<MainViewModel>();
         services.AddTransient<MainMenuViewModel>();
+        services.AddTransient<BracketViewModel>();
         services.AddTransient<DatabaseViewModel>();
         services.AddTransient<TeamSetupViewModel>();
         services.AddTransient<ConnectionViewModel>();
@@ -75,10 +76,16 @@ public partial class App : Application
         if (saved != null && saved.HasTeams())
         {
             var answer = MessageBox.Show(
-                "A saved match was found:\n\n" + saved.Summary() + "\n\nRestore it?",
+                (autoSave.LoadedBackup ? "The latest save is unavailable. The previous save contains:" : "A saved match was found:") +
+                "\n\n" + saved.Summary() + "\n\nRestore it?",
                 "Restore match", MessageBoxButton.YesNo, MessageBoxImage.Question);
 
             if (answer == MessageBoxResult.Yes) matchState.Replace(saved);
+        }
+        else if (autoSave.LoadWarning != null)
+        {
+            MessageBox.Show(autoSave.LoadWarning + "\n\nStarting without a restored match.",
+                "Match recovery", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         autoSave.Start();
 

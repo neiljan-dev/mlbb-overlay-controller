@@ -13,6 +13,8 @@
 
 	<ItemGroup>
 	  <None Remove="Asssets\return.png" />
+	  <None Remove="Asssets\start-menu-background.png" />
+	  <Resource Include="Asssets\start-menu-background.png" />
 	</ItemGroup>
 
 	<ItemGroup>

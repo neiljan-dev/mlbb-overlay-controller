@@ -8,9 +8,12 @@ public partial class MainMenuViewModel : ObservableObject
 {
     private readonly Navigator _navigator;
 
-    public MainMenuViewModel(Navigator navigator)
+    private readonly DialogService _dialogs;
+
+    public MainMenuViewModel(Navigator navigator, DialogService dialogs)
     {
         _navigator = navigator;
+        _dialogs = dialogs;
     }
 
     [RelayCommand]
@@ -21,4 +24,10 @@ public partial class MainMenuViewModel : ObservableObject
 
     [RelayCommand]
     private void OpenDesign() => _navigator.Navigate<DesignListViewModel>();
+
+    [RelayCommand]
+    private void OpenAbout() => _dialogs.Info("Creator: Neiljan", "About");
+
+    [RelayCommand]
+    private void OpenBracket() => _navigator.Navigate<BracketViewModel>();
 }
