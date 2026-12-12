@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
 	<PropertyGroup>
 		<NoWarn>$(NoWarn);WPF0001</NoWarn>
@@ -8,14 +8,29 @@
 		<ImplicitUsings>enable</ImplicitUsings>
 		<UseWPF>true</UseWPF>
 		<RootNamespace></RootNamespace>
-		<AssemblyName>Controller</AssemblyName>
+		<Configurations>Debug;Release;Admin;Client</Configurations>
+        <AssemblyName>MLBB.Admin</AssemblyName>
+        <AssemblyName Condition="'$(Configuration)' == 'Client'">MLBB.Client</AssemblyName>
+        <DefineConstants Condition="'$(Configuration)' == 'Client'">$(DefineConstants);CLIENT</DefineConstants>
+        <Optimize Condition="'$(Configuration)' == 'Admin' or '$(Configuration)' == 'Client'">true</Optimize>
+		<ApplicationManifest>app.manifest</ApplicationManifest>
 	</PropertyGroup>
 
-	<ItemGroup>
-	  <None Remove="Asssets\return.png" />
-	  <None Remove="Asssets\start-menu-background.png" />
-	  <Resource Include="Asssets\start-menu-background.png" />
-	</ItemGroup>
+    <ItemGroup>
+        <EmbeddedResource Include="PackPublisher.cer" LogicalName="MlbbOverlay.PackPublisher.cer"/>
+    </ItemGroup>
+    <ItemGroup Condition="'$(Configuration)' == 'Client'">
+        <Compile Remove="Views/NewOverlayWindow.xaml.cs;Views/EditorView.xaml.cs;Views/DesignListView.xaml.cs;ViewModels/EditorViewModel.cs;ViewModels/IEditorBridge.cs;ViewModels/DesignListViewModel.cs"/>
+        <Page Remove="Views/NewOverlayWindow.xaml;Views/EditorView.xaml;Views/DesignListView.xaml;Themes/AdminViews.xaml"/>
+        <None Remove="wwwroot/editor/**/*"/>
+    </ItemGroup>
+    <ItemGroup Condition="'$(Configuration)' != 'Client'">
+        <Compile Remove="Views/PackLibraryView.xaml.cs;ViewModels/PackLibraryViewModel.cs;Views/ObserverReviewWindow.xaml.cs;Services/ObserverLayout.cs;Services/ObserverRecognition.cs"/>
+        <Page Remove="Views/PackLibraryView.xaml;Themes/ClientViews.xaml;Views/ObserverReviewWindow.xaml"/>
+    </ItemGroup>
+    <ItemGroup Condition="'$(Configuration)' == 'Client'">
+        <None Update="ObserverSamples/*.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"/>
+    </ItemGroup>
 
 	<ItemGroup>
 		<FrameworkReference Include="Microsoft.AspNetCore.App" />
@@ -35,12 +50,6 @@
 	  </PackageReference>
 	  <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4314.35" />
 	  <PackageReference Include="obs-websocket-dotnet" Version="5.7.0" />
-	</ItemGroup>
-
-	<ItemGroup>
-	  <Resource Include="Asssets\return.png">
-	    <CopyToOutputDirectory>Never</CopyToOutputDirectory>
-	  </Resource>
 	</ItemGroup>
 
 	<ItemGroup>

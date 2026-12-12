@@ -19,13 +19,6 @@ public class BulkImportResult
 public class BulkImportService
 {
     private static readonly string[] Kinds = ["icon", "splash", "full"];
-    private readonly ImageStore _images;
-
-    public BulkImportService(ImageStore images)
-    {
-        _images = images;
-    }
-
     private class Group
     {
         public string DisplayName = "";
@@ -69,42 +62,36 @@ public class BulkImportService
 
         // 2) Create or update the heroes
         using var db = new AppDbContext();
-        var existing = db.Heroes.ToList();
+        using var artwork = new HeroArtworkBatch();
+        var existing = db.Heroes.AsEnumerable().GroupBy(h => Normalize(h.Name))
+            .ToDictionary(group => group.Key, group => group.First());
 
         foreach (var (key, group) in groups)
         {
-            var hero = existing.FirstOrDefault(h => Normalize(h.Name) == key);
+            existing.TryGetValue(key, out var hero);
             var isNew = hero == null;
 
             if (hero == null)
             {
                 hero = new Hero { Name = group.DisplayName, Role = HeroRole.Unassigned };
                 db.Heroes.Add(hero);
-                existing.Add(hero);
             }
 
             foreach (var (kind, file) in group.Files)
             {
-                var saved = _images.SaveHeroImage(file, hero.Name, kind);
+                var change = new ImageChange(file, false);
                 switch (kind)
                 {
-                    case "icon": hero.IconFile = Replace(hero.IconFile, saved); break;
-                    case "splash": hero.SplashFile = Replace(hero.SplashFile, saved); break;
-                    case "full": hero.FullBodyFile = Replace(hero.FullBodyFile, saved); break;
+                    case "icon": hero.IconFile = artwork.Apply(hero.IconFile, change, hero.Name, kind); break;
+                    case "splash": hero.SplashFile = artwork.Apply(hero.SplashFile, change, hero.Name, kind); break;
+                    case "full": hero.FullBodyFile = artwork.Apply(hero.FullBodyFile, change, hero.Name, kind); break;
                 }
             }
 
             if (isNew) result.Created++; else result.Updated++;
         }
 
-        db.SaveChanges();
+        artwork.Commit(db);
         return result;
-    }
-
-    private string Replace(string? old, string saved)
-    {
-        if (old != null && !old.Equals(saved, StringComparison.OrdinalIgnoreCase))
-            _images.DeleteHeroImage(old);
-        return saved;
     }
 }

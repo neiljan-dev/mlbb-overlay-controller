@@ -1,8 +1,10 @@
 ﻿using System.IO;
 using System.IO.Compression;
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using MlbbOverlay.Models;
+using MlbbOverlay.Data;
 
 namespace MlbbOverlay.Services;
 
@@ -48,7 +50,26 @@ public class OverlayPackService
 
     // ---------- Export ----------
 
+#if !CLIENT
     public PackExportResult Export(string path)
+    {
+        var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            PackExportResult result;
+            using (var output = new FileStream(temp, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None))
+            {
+                PackSignature.ReserveHeader(output);
+                result = WritePack(output);
+                PackSignature.Sign(output);
+            }
+            File.Move(temp, path, overwrite: true);
+            return result;
+        }
+        finally { File.Delete(temp); }
+    }
+
+    private PackExportResult WritePack(FileStream output)
     {
         var definitions = _overlays.GetAll();
 
@@ -57,19 +78,17 @@ public class OverlayPackService
         var heroArt = 0;
         foreach (var definition in definitions)
         {
-            foreach (Match match in Regex.Matches(definition.DesignJson, @"/media/assets/([^""\\]+)"))
-                assetNames.Add(Path.GetFileName(Uri.UnescapeDataString(match.Groups[1].Value)));
+            assetNames.UnionWith(OverlayService.AssetNames(definition.DesignJson));
 
             heroArt += Regex.Matches(definition.DesignJson, "/media/heroes/").Count;
         }
 
-        if (File.Exists(path)) File.Delete(path);
-        using var zip = ZipFile.Open(path, ZipArchiveMode.Create);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Create, leaveOpen: true);
 
         var pack = new PackFile
         {
             Format = FormatName,
-            Version = 1,
+            Version = definitions.Any(d => NeedsDraftRenderer(d.DesignJson)) ? 2 : 1,
             Overlays = definitions.Select(d => new PackEntry
             {
                 Key = d.Key,
@@ -89,7 +108,7 @@ public class OverlayPackService
         foreach (var name in assetNames)
         {
             var source = Path.Combine(AppPaths.OverlayAssets, name);
-            if (!File.Exists(source)) continue;
+            if (!File.Exists(source)) throw new FileNotFoundException($"Missing overlay asset: {name}", source);
 
             zip.CreateEntryFromFile(source, "assets/" + name);
             written++;
@@ -98,6 +117,28 @@ public class OverlayPackService
         return new PackExportResult(definitions.Count, written, heroArt);
     }
 
+    // Older clients would display conditional layers for the entire overlay.
+    private static bool NeedsDraftRenderer(string designJson)
+    {
+        using var design = JsonDocument.Parse(designJson);
+        if (!design.RootElement.TryGetProperty("elements", out var elements)) return false;
+        foreach (var layer in elements.EnumerateArray())
+        {
+            if (layer.TryGetProperty("trigger", out var trigger) && trigger.ValueKind == JsonValueKind.Object ||
+                layer.TryGetProperty("type", out var type) && type.GetString() is "arrow" or "progress" ||
+                layer.TryGetProperty("timerSource", out var source) && source.GetString() == "draft")
+                return true;
+            if (layer.TryGetProperty("anim", out var animation) && animation.ValueKind == JsonValueKind.Object &&
+                animation.TryGetProperty("loop", out var loop) && loop.ValueKind == JsonValueKind.Object &&
+                (loop.TryGetProperty("count", out var count) && count.ValueKind == JsonValueKind.Number && count.GetDouble() > 0 ||
+                 loop.TryGetProperty("preset", out var preset) && preset.GetString() == "sweep"))
+                return true;
+        }
+        return false;
+    }
+
+#endif
+
     // ---------- Import ----------
 
     private static PackFile ReadPack(ZipArchive zip)
@@ -105,18 +146,26 @@ public class OverlayPackService
         var entry = zip.GetEntry("pack.json")
                     ?? throw new InvalidDataException("This is not an overlay pack (pack.json is missing).");
 
-        using var stream = entry.Open();
+        if (entry.Length > 32L * 1024 * 1024)
+            throw new InvalidDataException("The overlay pack manifest exceeds 32 MB.");
+        using var stream = new MemoryStream();
+        CopyEntry(entry, stream);
+        stream.Position = 0;
         var pack = JsonSerializer.Deserialize<PackFile>(stream, Json);
         if (pack == null || pack.Format != FormatName)
             throw new InvalidDataException("This file is not an overlay pack made by this app.");
 
+        if (pack.Version is not (1 or 2) || pack.Overlays == null || pack.Overlays.Any(o => o == null))
+            throw new InvalidDataException("Unsupported or incomplete overlay pack.");
         return pack;
     }
 
     /// <summary>Looks inside a pack without importing anything.</summary>
     public PackInfo Inspect(string path)
     {
-        using var zip = ZipFile.OpenRead(path);
+        using var input = File.OpenRead(path);
+        PackSignature.Verify(input);
+        using var zip = new ZipArchive(input, ZipArchiveMode.Read);
         var pack = ReadPack(zip);
         var existing = _overlays.GetAll().Select(o => o.Key).ToHashSet();
 
@@ -131,10 +180,13 @@ public class OverlayPackService
     /// <summary>overwrite = replace designs that already exist (otherwise they are skipped).</summary>
     public PackImportResult Import(string path, bool overwrite)
     {
-        using var zip = ZipFile.OpenRead(path);
+        using var input = File.OpenRead(path);
+        PackSignature.Verify(input);
+        using var zip = new ZipArchive(input, ZipArchiveMode.Read);
         var pack = ReadPack(zip);
         var existing = _overlays.GetAll().Select(o => o.Key).ToHashSet();
 
+        using var db = new AppDbContext();
         var imported = 0;
         var skipped = 0;
         foreach (var overlay in pack.Overlays)
@@ -152,28 +204,69 @@ public class OverlayPackService
 
             var layer = overlay.Layer == OverlayLayers.Base ? OverlayLayers.Base : OverlayLayers.Event;
             var name = string.IsNullOrWhiteSpace(overlay.Name) ? overlay.Key : overlay.Name;
-            _overlays.Save(overlay.Key, name, layer, overlay.DesignJson);
+            OverlayService.SetDesign(db, overlay.Key, name, layer, overlay.DesignJson);
+            existing.Add(overlay.Key);
             imported++;
         }
 
-        // Images and videos: never overwrite a file you already have
-        var assets = 0;
-        foreach (var entry in zip.Entries)
+        // Only publish complete files. Keep existing assets if a later file or SQLite write fails.
+        var added = new List<string>();
+        long bytes = 0;
+        try
         {
-            if (!entry.FullName.StartsWith("assets/", StringComparison.OrdinalIgnoreCase) || string.IsNullOrEmpty(entry.Name))
-                continue;
-
-            var fileName = Path.GetFileName(entry.Name);
-            if (fileName.Length == 0 || !AssetExtensions.Contains(Path.GetExtension(fileName).ToLowerInvariant()))
-                continue;
-
-            var target = Path.Combine(AppPaths.OverlayAssets, fileName);
-            if (File.Exists(target)) continue;
-
-            entry.ExtractToFile(target);
-            assets++;
+            foreach (var entry in zip.Entries)
+            {
+                if (!entry.FullName.StartsWith("assets/", StringComparison.OrdinalIgnoreCase) || entry.Name.Length == 0)
+                    continue;
+                var name = entry.FullName["assets/".Length..];
+                if (name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || name != Path.GetFileName(name))
+                    throw new InvalidDataException("An asset has an invalid file name.");
+                if (!AssetExtensions.Contains(Path.GetExtension(name), StringComparer.OrdinalIgnoreCase)) continue;
+                var target = Path.Combine(AppPaths.OverlayAssets, name);
+                if (entry.Length > 2L * 1024 * 1024 * 1024 - bytes)
+                    throw new InvalidDataException("The expanded assets exceed 2 GB.");
+                bytes += entry.Length;
+                if (File.Exists(target))
+                {
+#if CLIENT
+                    using var installed = File.OpenRead(target);
+                    using var packed = entry.Open();
+                    if (installed.Length != entry.Length || !SHA256.HashData(installed).AsSpan().SequenceEqual(SHA256.HashData(packed)))
+                        throw new InvalidDataException($"A different asset named '{name}' is already installed. Ask the publisher to export the updated asset under a new name.");
+#endif
+                    continue;
+                }
+                var temp = Path.Combine(AppPaths.OverlayAssets, Guid.NewGuid().ToString("N") + ".upload");
+                try
+                {
+                    using (var output = File.Create(temp)) CopyEntry(entry, output);
+                    File.Move(temp, target);
+                    added.Add(target);
+                }
+                finally { File.Delete(temp); }
+            }
+            db.SaveChanges();
         }
+        catch
+        {
+            foreach (var pathAdded in added) File.Delete(pathAdded);
+            throw;
+        }
+        return new PackImportResult(imported, skipped, added.Count);
+    }
 
-        return new PackImportResult(imported, skipped, assets);
+    private static void CopyEntry(ZipArchiveEntry entry, Stream output)
+    {
+        using var input = entry.Open();
+        var buffer = new byte[81920];
+        long remaining = entry.Length;
+        int count;
+        while ((count = input.Read(buffer)) != 0)
+        {
+            remaining -= count;
+            if (remaining < 0) throw new InvalidDataException("An entry exceeds its declared length.");
+            output.Write(buffer, 0, count);
+        }
+        if (remaining != 0) throw new InvalidDataException("The overlay pack is incomplete.");
     }
 }

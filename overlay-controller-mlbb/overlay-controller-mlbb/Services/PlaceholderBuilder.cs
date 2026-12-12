@@ -1,4 +1,4 @@
-﻿using MlbbOverlay.Models;
+using MlbbOverlay.Models;
 
 namespace MlbbOverlay.Services;
 
@@ -28,6 +28,26 @@ public static class PlaceholderBuilder
         AddTeam(data, "red", red, dummy, "RED TEAM", 0);
         AddDraft(data, "blue", bluePicks, blueBans, draft.BansPerTeam, dummy);
         AddDraft(data, "red", redPicks, redBans, draft.BansPerTeam, dummy);
+
+        var turn = state.CurrentState == GameState.DraftPick ? draft.Turn : new DraftTurn();
+        var side = turn.IsActive ? state.SideOf(turn.Team) : "";
+        data["draft.phase"] = turn.Phase;
+        data["draft.side"] = side;
+        data["draft.turnId"] = turn.IsActive ? turn.Id : "";
+        data["draft.clock"] = !turn.IsActive ? "idle" : turn.EndMs.HasValue ? "running" : "paused";
+        data["draft.endMs"] = turn.IsActive ? turn.EndMs?.ToString() ?? "" : "";
+        data["draft.durationMs"] = turn.IsActive ? turn.DurationMs.ToString() : "";
+        data["draft.remainingMs"] = turn.IsActive && turn.EndMs == null ? turn.RemainingMs.ToString() : "";
+        foreach (var (slotSide, picks) in new[] { ("blue", bluePicks), ("red", redPicks) })
+        {
+            for (var index = 0; index < 5; index++)
+            {
+                var active = turn.Phase == "pick" && side == slotSide && turn.Slots.Contains(index + 1) && picks[index] == null;
+                var prefix = $"pick.{slotSide}.slot{index + 1}";
+                data[$"{prefix}.active"] = active ? "1" : "0";
+                if (active && dummy) AddHero(data, prefix, null);
+            }
+        }
 
         // Typed status scores and the series
         data["score.blue"] = (state.BlueIsTeam1 ? state.StatusScore1 : state.StatusScore2).ToString();
@@ -117,6 +137,11 @@ public static class PlaceholderBuilder
         {
             var hero = i < picks.Count ? picks[i] : null;
             AddHero(data, $"pick.{side}.slot{i + 1}", hero, dummy ? i + 1 : 0);
+            var prefix = $"pick.{side}.slot{i + 1}";
+            // Earlier draft packs bind the portrait to .icon; both bindings follow the pick artwork.
+            data[$"{prefix}.icon"] = data[$"{prefix}.splash"];
+            var frame = hero?.SplashFrame;
+            data[$"{prefix}.icon.frame"] = data[$"{prefix}.splash.frame"] = frame ?? "";
         }
 
         for (var i = 0; i < DraftState.MaxBans; i++)
@@ -126,6 +151,7 @@ public static class PlaceholderBuilder
             var prefix = $"ban.{side}.slot{i + 1}";
 
             AddHero(data, prefix, hero, dummy && active ? 10 + i + 1 : 0);
+            data[$"{prefix}.icon.frame"] = hero?.BanFrame ?? "";
             data[$"{prefix}.show"] = active ? "1" : "0";
         }
     }

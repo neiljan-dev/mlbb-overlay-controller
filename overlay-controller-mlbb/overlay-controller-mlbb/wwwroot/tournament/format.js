@@ -16,7 +16,11 @@ function playoffRounds(t) {
       const a = slots[i], b = slots[i+1];
       const key = rounds.length + '-' + (i/2);
       const saved = t.playoffScores[key];
-      const score = saved && saved.a === a && saved.b === b ? saved.score : null;
+      const scores = saved?.score;
+      const valid = a != null && b != null && saved?.a === a && saved?.b === b &&
+        Array.isArray(scores) && scores.length === 2 && scores[0] !== scores[1] &&
+        scores.every(value => Number.isSafeInteger(value) && value >= 0 && value <= 999);
+      const score = valid ? scores : null;
       let winner;
       if (a === null) winner = b;
       else if (b === null) winner = a;
@@ -28,4 +32,13 @@ function playoffRounds(t) {
     slots = winners;
   }
   return rounds;
+}
+
+function resultForFixture(bracket, match, series) {
+  const fixture = series?.fixture;
+  if (!bracket.id || fixture?.bracketId !== bracket.id || fixture.key !== match.key ||
+      fixture.firstId !== match.a || fixture.secondId !== match.b) return null;
+  const score = [series.firstScore, series.secondScore];
+  return score.every(value => Number.isInteger(value) && value >= 0 && value <= 4) && score[0] !== score[1]
+    ? score : null;
 }

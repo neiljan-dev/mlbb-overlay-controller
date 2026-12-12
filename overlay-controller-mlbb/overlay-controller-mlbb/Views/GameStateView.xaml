@@ -1,18 +1,18 @@
-﻿<UserControl x:Class="MlbbOverlay.Views.GameStateView"
+<UserControl x:Class="MlbbOverlay.Views.GameStateView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <UserControl.Resources>
         <Style x:Key="StateButton" TargetType="Button" BasedOn="{StaticResource SmallButton}">
-            <Setter Property="Height" Value="54"/>
+            <Setter Property="Height" Value="40"/>
             <Setter Property="Margin" Value="3"/>
         </Style>
     </UserControl.Resources>
 
-    <Border Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource LineBrush}"
-            BorderThickness="1" CornerRadius="12" Padding="18">
+    <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}"
+            BorderThickness="1" Padding="12">
         <StackPanel>
 
-            <TextBlock Text="Game state" FontSize="18" FontWeight="SemiBold"/>
+            <TextBlock Text="Match controls" FontSize="18" FontWeight="SemiBold"/>
             <ListBox Margin="0,10,0,0" AutomationProperties.Name="Game state"
                      ItemsSource="{Binding States}" DisplayMemberPath="Label"
                      SelectedValuePath="Value" SelectedValue="{Binding SelectedState, Mode=TwoWay}"
@@ -29,7 +29,7 @@
                         <Style.Triggers>
                             <Trigger Property="IsSelected" Value="True">
                                 <Setter Property="FontWeight" Value="Bold"/>
-                                <Setter Property="Foreground" Value="{StaticResource AccentBrush}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
                             </Trigger>
                         </Style.Triggers>
                     </Style>
@@ -39,7 +39,7 @@
             <!-- Draft Pick -->
             <StackPanel Margin="0,14,0,0"
                         Visibility="{Binding IsDraft, Converter={StaticResource BoolToVis}}">
-                <Button Content="Show draft overlay again" Style="{StaticResource StateButton}"
+                <Button Content="Show draft overlay" Style="{StaticResource StateButton}"
                         Margin="0,10,0,0" Command="{Binding ShowDraftOverlayCommand}"/>
             </StackPanel>
 
@@ -54,12 +54,14 @@
                     <Button Content="Kill" Style="{StaticResource StateButton}" Command="{Binding KillCommand}"/>
                     <Button Content="Victory" Style="{StaticResource StateButton}" Command="{Binding VictoryCommand}"/>
                 </UniformGrid>
+                <Button Content="Correct last event player" Style="{StaticResource SmallButton}" Command="{Binding CorrectEventPlayerCommand}"
+                        HorizontalAlignment="Left" Margin="3,6,0,0" ToolTip="Replace the queued cue or show it again with the correct player."/>
             </StackPanel>
 
             <!-- Postgame -->
             <StackPanel Margin="0,14,0,0"
                         Visibility="{Binding IsPostgame, Converter={StaticResource BoolToVis}}">
-                <TextBlock Text="The overlay stays until you change state or press another button."
+                <TextBlock Text="Result and MVP go to Next. Select Take when the preview is ready."
                            Style="{StaticResource MutedText}" TextWrapping="Wrap"/>
                 <Button Content="Result" Style="{StaticResource StateButton}" Margin="3,10,3,3" Command="{Binding ResultCommand}"/>
                 <Button Content="MVP" Style="{StaticResource StateButton}" Command="{Binding MvpCommand}"/>
@@ -69,7 +71,7 @@
             <!-- Neiljan (ads) -->
             <StackPanel Margin="0,14,0,0"
                         Visibility="{Binding IsNeiljan, Converter={StaticResource BoolToVis}}">
-                <TextBlock Text="Ads stay on screen until you change state or press another ad."
+                <TextBlock Text="Ads go to Next. The countdown starts when you select Take."
                            Style="{StaticResource MutedText}" TextWrapping="Wrap"/>
                 <Button Content="Ad 1 (timer)" Style="{StaticResource StateButton}" Margin="3,10,3,3" Command="{Binding Ad1Command}"/>
                 <Button Content="Ad 2 (timer)" Style="{StaticResource StateButton}" Command="{Binding Ad2Command}"/>

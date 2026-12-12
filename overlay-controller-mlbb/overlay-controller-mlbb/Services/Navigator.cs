@@ -1,4 +1,4 @@
-﻿using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.ComponentModel;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace MlbbOverlay.Services;
@@ -14,8 +14,12 @@ public partial class Navigator : ObservableObject
     {
         _provider = provider;
     }
-    public void Navigate<T>() where T : ObservableObject
-        => CurrentViewModel = _provider.GetRequiredService<T>();
+    public T Navigate<T>() where T : ObservableObject
+    {
+        var screen = _provider.GetRequiredService<T>();
+        CurrentViewModel = screen;
+        return screen;
+    }
 
     public void NavigateTo(ObservableObject viewModel)
         => CurrentViewModel = viewModel;

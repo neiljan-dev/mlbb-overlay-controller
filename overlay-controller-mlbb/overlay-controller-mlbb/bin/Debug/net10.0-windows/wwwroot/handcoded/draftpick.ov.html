@@ -46,12 +46,20 @@
   .dp-text { position: relative; min-width: 0; }
   .dp-ign { font-size: 34px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .dp-hero { margin-top: 4px; font-size: 24px; color: #cfd4e0; text-transform: uppercase; letter-spacing: 2px; }
-  .dp-hero:empty::before { content: "PICKING..."; color: #5d6577; }
+  .dp-card[data-active="1"] .dp-hero:empty::before { content: "PICKING..."; color: #5d6577; }
 
   @keyframes dpIn { from { opacity: 0; transform: translateX(-60px); } to { opacity: 1; transform: none; } }
   .dp-r .dp-card { --dir: 1; }
   .dp-r .dp-card { animation-name: dpInRight; }
   @keyframes dpInRight { from { opacity: 0; transform: translateX(60px); } to { opacity: 1; transform: none; } }
+  .dp-turn { font-size: 22px; font-weight: 700; letter-spacing: 2px; }
+  .dp-turn-clock { font-variant-numeric: tabular-nums; }
+  .dp-track { margin: 5px auto; width: 180px; height: 4px; background: #444b57; }
+  .dp-fill { height: 100%; background: white; transform-origin: left; }
+  .dp-arrow { display: inline-block; animation: dpArrow 800ms ease-in-out infinite alternate; }
+  .dp-card[data-active="1"] .dp-icon::after { content: ""; position: absolute; inset: 0; border: 3px solid #fff; border-radius: inherit; animation: dpPulse 900ms ease-in-out infinite alternate; }
+  @keyframes dpPulse { from { opacity: .25; } to { opacity: 1; } }
+  @keyframes dpArrow { to { transform: translateX(5px); } }
 </style>
 
 <div class="dp">
@@ -71,6 +79,14 @@
     <div class="dp-title">DRAFT PICK</div>
     <div class="dp-sub">GAME <span data-bind="series.game"></span> | <span data-bind="series.format"></span></div>
     <div class="dp-score"><span data-bind="series.score.blue"></span> - <span data-bind="series.score.red"></span></div>
+  </div>
+
+  <div class="dp-center dp-turn" style="top: 154px" data-draft-phase="draft">
+    <span class="dp-turn-clock" data-countdown="draft.endMs"></span>
+    <div class="dp-track"><div class="dp-fill" data-progress="1" data-countdown="draft.endMs"></div></div>
+    <span data-draft-phase="ban" data-side-filter="blue"><span class="dp-arrow">◀</span> BANNING</span>
+    <span data-draft-phase="ban" data-side-filter="red">BANNING <span class="dp-arrow">▶</span></span>
+    <span data-draft-phase="pick">PICKING</span>
   </div>
 
   <!-- Bans -->
@@ -95,27 +111,27 @@
 
   <!-- Blue picks -->
   <div class="dp-col dp-b">
-    <div class="dp-card" style="--i:0">
+    <div class="dp-card" data-attr="active=pick.blue.slot1.active" style="--i:0">
       <img class="dp-art" data-src="pick.blue.slot1.splash" alt="">
       <div class="dp-icon"><img data-src="pick.blue.slot1.icon" alt=""></div>
       <div class="dp-text"><div class="dp-ign" data-bind="blue.player1.ign"></div><div class="dp-hero" data-bind="pick.blue.slot1.hero"></div></div>
     </div>
-    <div class="dp-card" style="--i:1">
+    <div class="dp-card" data-attr="active=pick.blue.slot2.active" style="--i:1">
       <img class="dp-art" data-src="pick.blue.slot2.splash" alt="">
       <div class="dp-icon"><img data-src="pick.blue.slot2.icon" alt=""></div>
       <div class="dp-text"><div class="dp-ign" data-bind="blue.player2.ign"></div><div class="dp-hero" data-bind="pick.blue.slot2.hero"></div></div>
     </div>
-    <div class="dp-card" style="--i:2">
+    <div class="dp-card" data-attr="active=pick.blue.slot3.active" style="--i:2">
       <img class="dp-art" data-src="pick.blue.slot3.splash" alt="">
       <div class="dp-icon"><img data-src="pick.blue.slot3.icon" alt=""></div>
       <div class="dp-text"><div class="dp-ign" data-bind="blue.player3.ign"></div><div class="dp-hero" data-bind="pick.blue.slot3.hero"></div></div>
     </div>
-    <div class="dp-card" style="--i:3">
+    <div class="dp-card" data-attr="active=pick.blue.slot4.active" style="--i:3">
       <img class="dp-art" data-src="pick.blue.slot4.splash" alt="">
       <div class="dp-icon"><img data-src="pick.blue.slot4.icon" alt=""></div>
       <div class="dp-text"><div class="dp-ign" data-bind="blue.player4.ign"></div><div class="dp-hero" data-bind="pick.blue.slot4.hero"></div></div>
     </div>
-    <div class="dp-card" style="--i:4">
+    <div class="dp-card" data-attr="active=pick.blue.slot5.active" style="--i:4">
       <img class="dp-art" data-src="pick.blue.slot5.splash" alt="">
       <div class="dp-icon"><img data-src="pick.blue.slot5.icon" alt=""></div>
       <div class="dp-text"><div class="dp-ign" data-bind="blue.player5.ign"></div><div class="dp-hero" data-bind="pick.blue.slot5.hero"></div></div>
@@ -124,27 +140,27 @@
 
   <!-- Red picks -->
   <div class="dp-col dp-r">
-    <div class="dp-card" style="--i:0">
+    <div class="dp-card" data-attr="active=pick.red.slot1.active" style="--i:0">
       <img class="dp-art" data-src="pick.red.slot1.splash" alt="">
       <div class="dp-icon"><img data-src="pick.red.slot1.icon" alt=""></div>
       <div class="dp-text"><div class="dp-ign" data-bind="red.player1.ign"></div><div class="dp-hero" data-bind="pick.red.slot1.hero"></div></div>
     </div>
-    <div class="dp-card" style="--i:1">
+    <div class="dp-card" data-attr="active=pick.red.slot2.active" style="--i:1">
       <img class="dp-art" data-src="pick.red.slot2.splash" alt="">
       <div class="dp-icon"><img data-src="pick.red.slot2.icon" alt=""></div>
       <div class="dp-text"><div class="dp-ign" data-bind="red.player2.ign"></div><div class="dp-hero" data-bind="pick.red.slot2.hero"></div></div>
     </div>
-    <div class="dp-card" style="--i:2">
+    <div class="dp-card" data-attr="active=pick.red.slot3.active" style="--i:2">
       <img class="dp-art" data-src="pick.red.slot3.splash" alt="">
       <div class="dp-icon"><img data-src="pick.red.slot3.icon" alt=""></div>
       <div class="dp-text"><div class="dp-ign" data-bind="red.player3.ign"></div><div class="dp-hero" data-bind="pick.red.slot3.hero"></div></div>
     </div>
-    <div class="dp-card" style="--i:3">
+    <div class="dp-card" data-attr="active=pick.red.slot4.active" style="--i:3">
       <img class="dp-art" data-src="pick.red.slot4.splash" alt="">
       <div class="dp-icon"><img data-src="pick.red.slot4.icon" alt=""></div>
       <div class="dp-text"><div class="dp-ign" data-bind="red.player4.ign"></div><div class="dp-hero" data-bind="pick.red.slot4.hero"></div></div>
     </div>
-    <div class="dp-card" style="--i:4">
+    <div class="dp-card" data-attr="active=pick.red.slot5.active" style="--i:4">
       <img class="dp-art" data-src="pick.red.slot5.splash" alt="">
       <div class="dp-icon"><img data-src="pick.red.slot5.icon" alt=""></div>
       <div class="dp-text"><div class="dp-ign" data-bind="red.player5.ign"></div><div class="dp-hero" data-bind="pick.red.slot5.hero"></div></div>

@@ -1,4 +1,4 @@
-﻿using System.Collections.ObjectModel;
+using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using MlbbOverlay.Models;
 
@@ -12,16 +12,18 @@ public class TeamDraftViewModel : ObservableObject
     private readonly Action<DraftSlotViewModel> _clear;
 
     public string Title { get; }
+    public string SideText { get; }
     public ObservableCollection<DraftSlotViewModel> Picks { get; } = new();
     public ObservableCollection<DraftSlotViewModel> Bans { get; } = new();
 
     public IEnumerable<DraftSlotViewModel> AllSlots => Picks.Concat(Bans);
 
-    public TeamDraftViewModel(string title, TeamSnapshot team,
+    public TeamDraftViewModel(string title, string sideText, TeamSnapshot team,
                               List<HeroSnapshot?> pickStore, List<HeroSnapshot?> banStore,
                               Action<DraftSlotViewModel> pick, Action<DraftSlotViewModel> clear)
     {
         Title = title;
+        SideText = sideText;
         _banStore = banStore;
         _pick = pick;
         _clear = clear;

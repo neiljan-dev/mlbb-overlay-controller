@@ -1,7 +1,6 @@
-﻿using System.Collections.ObjectModel;
+using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Windows.Data;
-using System.Text.RegularExpressions;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MlbbOverlay.Models;
@@ -12,22 +11,20 @@ namespace MlbbOverlay.ViewModels;
 /// <summary>One line of the overlay list.</summary>
 public record DesignListItem(string Key, string Label, string Layer, string Status, bool IsDesigned, bool IsCustom)
 {
-    public string LayerText => Layer == OverlayLayers.Base ? "Stays" : "Short (queue)";
+    public string DisplayLabel => Label.Replace(" (stays)", "");
+    public string LayerText => Layer == OverlayLayers.Base ? "Persistent" : "Timed event";
+    public string Playback => Layer == OverlayLayers.Base ? "Stays on screen until another overlay replaces it." : "Plays for a set duration through the event queue.";
     public string ResetText => IsCustom ? "Delete" : "Reset";
 }
 
 /// <summary>The Design x Animation screen: the list of all overlays, and overlay packs.</summary>
-public partial class DesignListViewModel : ObservableObject
+public partial class DesignListViewModel : PackImportViewModel
 {
-    private const string PackFilter = "Overlay pack (*.mlbbpack)|*.mlbbpack";
-
     private readonly Navigator _navigator;
     private readonly OverlayService _overlays;
-    private readonly OverlayPackService _packs;
     private readonly WebServerHost _server;
     private readonly MatchStateService _match;
     private readonly GameActionService _actions;
-    private readonly DialogService _dialogs;
 
     public ObservableCollection<DesignListItem> Items { get; } = new();
 
@@ -36,31 +33,50 @@ public partial class DesignListViewModel : ObservableObject
     [ObservableProperty]
     private string _searchText = "";
 
-    partial void OnSearchTextChanged(string value) => VisibleItems.Refresh();
+    public IReadOnlyList<string> Filters { get; } = ["All overlays", "Saved designs", "Custom overlays"];
+    [ObservableProperty] private string _filter = "All overlays";
+    [ObservableProperty] private DesignListItem? _selected;
+    public string CountText => $"{VisibleItems.Cast<DesignListItem>().Count()} of {Items.Count} overlays";
+    public IReadOnlyList<string> Scenarios { get; } = ["Standard", "Long names", "Missing artwork", "Blue draft", "Red draft"];
+    [ObservableProperty] private string _scenario = "Standard";
+    public bool CanExport => Items.Any(item => item.IsDesigned);
+
+    partial void OnSearchTextChanged(string value) => FilterList();
+    partial void OnFilterChanged(string value) => FilterList();
+    private void FilterList()
+    {
+        VisibleItems.Refresh();
+        if (Selected == null || !VisibleItems.Contains(Selected))
+            Selected = VisibleItems.Cast<DesignListItem>().FirstOrDefault();
+        OnPropertyChanged(nameof(CountText));
+    }
+
+    [RelayCommand]
+    private void ClearFilters() { SearchText = ""; Filter = Filters[0]; }
 
     public DesignListViewModel(Navigator navigator, OverlayService overlays, OverlayPackService packs,
                                WebServerHost server, MatchStateService match, GameActionService actions,
-                               DialogService dialogs)
+                               DialogService dialogs) : base(packs, dialogs)
     {
         _navigator = navigator;
         _overlays = overlays;
-        _packs = packs;
         _server = server;
         _match = match;
         _actions = actions;
-        _dialogs = dialogs;
 
         VisibleItems = CollectionViewSource.GetDefaultView(Items);
         VisibleItems.Filter = value => value is DesignListItem item &&
+            (Filter != "Saved designs" || item.IsDesigned) && (Filter != "Custom overlays" || item.IsCustom) &&
             (item.Label.Contains(SearchText.Trim(), StringComparison.OrdinalIgnoreCase) ||
              item.Key.Contains(SearchText.Trim(), StringComparison.OrdinalIgnoreCase));
-        Load();
+        Reload();
     }
 
-    private void Load()
+    protected override void Reload()
     {
+        var previous = Selected?.Key;
         Items.Clear();
-        var saved = _overlays.GetAll().ToDictionary(o => o.Key);
+        var saved = _overlays.GetLibraryEntries().ToDictionary(o => o.Key);
 
         // The standard overlays first, then the ones you added yourself
         foreach (var info in OverlayCatalog.All)
@@ -68,15 +84,18 @@ public partial class DesignListViewModel : ObservableObject
 
         foreach (var def in saved.Values.Where(d => OverlayCatalog.All.All(i => i.Key != d.Key)))
             Items.Add(MakeItem(def.Key, def.DisplayName, def.Layer, saved, true));
+        Selected = Items.FirstOrDefault(item => item.Key == previous);
+        FilterList();
+        OnPropertyChanged(nameof(CanExport));
     }
 
     private static DesignListItem MakeItem(string key, string label, string layer,
-                                           Dictionary<string, OverlayDefinition> saved, bool custom)
+                                           Dictionary<string, OverlayLibraryEntry> saved, bool custom)
     {
         var designed = saved.ContainsKey(key);
-        var status = designed ? "Designed in the editor"
-                   : OverlayService.HasHandcodedFile(key) ? "Hand-coded file"
-                   : "Not designed yet";
+        var status = designed ? "Saved design"
+                   : OverlayService.HasHandcodedFile(key) ? "Built-in graphic"
+                   : "Empty canvas";
         return new DesignListItem(key, label, layer, status, designed, custom);
     }
 
@@ -84,16 +103,13 @@ public partial class DesignListViewModel : ObservableObject
     {
         if (!_server.IsRunning)
         {
-            _dialogs.Error("The overlay server is not running, so the editor can't load. Check the status bar at the top.");
+            _dialogs.Error("The overlay server is not running, so the editor can't load. Open Connections to check the server.");
             return;
         }
 
-        _navigator.NavigateTo(new EditorViewModel(key, label, layer, _navigator, _overlays,
+        _navigator.NavigateTo(new EditorViewModel(key, label, layer, this, _overlays,
                                                   _server, _match, _actions, _dialogs));
     }
-
-    [RelayCommand]
-    private void Back() => _navigator.Navigate<MainMenuViewModel>();
 
     [RelayCommand]
     private void Edit(DesignListItem? item)
@@ -104,30 +120,16 @@ public partial class DesignListViewModel : ObservableObject
     [RelayCommand]
     private void Add()
     {
-        var key = _dialogs.Prompt("New overlay",
-            "Overlay key (lowercase letters, digits, dots and dashes, for example intro.ov):");
-        if (string.IsNullOrWhiteSpace(key)) return;
-        key = key.Trim().ToLowerInvariant();
+        var overlay = _dialogs.NewOverlay(Items.Select(item => item.Key));
+        if (overlay != null) OpenEditor(overlay.Key, overlay.Label, overlay.Layer);
+    }
 
-        if (!Regex.IsMatch(key, @"^[a-z0-9][a-z0-9._-]*$"))
-        {
-            _dialogs.Error("Use only lowercase letters, digits, dots, dashes and underscores.");
-            return;
-        }
-        if (Items.Any(i => i.Key == key))
-        {
-            _dialogs.Error("An overlay with this key already exists.");
-            return;
-        }
-
-        var name = _dialogs.Prompt("New overlay", "Display name:", key);
-        if (string.IsNullOrWhiteSpace(name)) return;
-
-        var isShort = _dialogs.Confirm(
-            "Is this a short overlay?\n\nYes = short (plays through the queue).\nNo = stays on screen until replaced.",
-            "Overlay type");
-
-        OpenEditor(key, name.Trim(), isShort ? OverlayLayers.Event : OverlayLayers.Base);
+    public void ReturnFromEditor(string key)
+    {
+        Reload();
+        var edited = Items.FirstOrDefault(item => item.Key == key);
+        if (edited != null && VisibleItems.Contains(edited)) Selected = edited;
+        _navigator.NavigateTo(this);
     }
 
     [RelayCommand]
@@ -143,7 +145,7 @@ public partial class DesignListViewModel : ObservableObject
         try
         {
             _overlays.Delete(item.Key);
-            Load();
+            Reload();
         }
         catch (Exception ex)
         {
@@ -154,63 +156,47 @@ public partial class DesignListViewModel : ObservableObject
     // ---------- Overlay packs ----------
 
     [RelayCommand]
-    private void ExportPack()
+    private void CheckPack()
     {
-        if (_overlays.GetAll().Count == 0)
+        try
+        {
+            var findings = BroadcastChecks.ForDesigns(_overlays.GetAll());
+            _dialogs.Info(findings.Count == 0 ? "No pack issues found." : string.Join("\n", findings), "Pack check");
+        }
+        catch (Exception ex) { _dialogs.Error(ex.Message); }
+    }
+
+    [RelayCommand]
+    private async Task ExportPack()
+    {
+        if (IsBusy) return;
+        if (!CanExport)
         {
             _dialogs.Info("There are no designed overlays to export yet.");
             return;
         }
+
+        var findings = BroadcastChecks.ForDesigns(_overlays.GetAll());
+        if (findings.Count > 0 && !_dialogs.Confirm(string.Join("\n", findings) + "\n\nContinue to export?", "Pack check")) return;
 
         var path = _dialogs.PickSaveFile(PackFilter, "overlays.mlbbpack");
         if (path == null) return;
 
         try
         {
-            var result = _packs.Export(path);
-            var message = $"Exported {result.Overlays} overlay(s) and {result.Assets} image/video file(s) to:\n{path}";
+            Feedback = "";
+            OperationText = "Signing and exporting pack…";
+            IsBusy = true;
+            var result = await Task.Run(() => _packs.Export(path));
+            var message = $"Exported {result.Overlays} designs and {result.Assets} media files to {path}";
             if (result.HeroArtElements > 0)
-                message += "\n\nNote: hero pictures are not inside the pack. They show up on another PC only if the " +
-                           "same hero images (same file names) are imported into its Database.";
-            _dialogs.Info(message, "Pack exported");
+                message += "\nOn the broadcast PC, import the matching hero artwork in Heroes.";
+            Feedback = message;
         }
         catch (Exception ex)
         {
             _dialogs.Error("Could not export the pack:\n\n" + ex.Message);
         }
-    }
-
-    [RelayCommand]
-    private void ImportPack()
-    {
-        var path = _dialogs.PickOpenFile(PackFilter);
-        if (path == null) return;
-
-        try
-        {
-            var info = _packs.Inspect(path);
-            var overwrite = false;
-
-            var conflicts = info.Overlays.Where(o => o.Exists).ToList();
-            if (conflicts.Count > 0)
-            {
-                var names = string.Join(", ", conflicts.Take(8).Select(o => o.Name));
-                if (conflicts.Count > 8) names += ", ...";
-
-                overwrite = _dialogs.Confirm(
-                    $"{conflicts.Count} overlay(s) in this pack already exist here:\n{names}\n\n" +
-                    "Yes = replace them with the ones from the pack.\nNo = keep yours and skip those.",
-                    "Overlays already exist");
-            }
-
-            var result = _packs.Import(path, overwrite);
-            Load();
-            _dialogs.Info($"Imported: {result.Imported}\nSkipped: {result.Skipped}\nNew image/video files: {result.Assets}",
-                          "Pack imported");
-        }
-        catch (Exception ex)
-        {
-            _dialogs.Error("Could not import the pack:\n\n" + ex.Message);
-        }
+        finally { IsBusy = false; }
     }
 }

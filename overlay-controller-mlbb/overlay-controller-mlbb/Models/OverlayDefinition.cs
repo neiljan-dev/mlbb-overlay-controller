@@ -1,4 +1,4 @@
-﻿namespace MlbbOverlay.Models;
+namespace MlbbOverlay.Models;
 
 /// <summary>An overlay designed in the editor. DesignJson holds the elements (see wwwroot/overlay/renderer.js).</summary>
 public class OverlayDefinition

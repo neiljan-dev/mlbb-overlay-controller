@@ -1,3 +1,9 @@
 <Solution>
+  <Configurations>
+    <BuildType Name="Debug" />
+    <BuildType Name="Release" />
+    <BuildType Name="Admin" />
+    <BuildType Name="Client" />
+  </Configurations>
   <Project Path="overlay-controller-mlbb/overlay-controller-mlbb.csproj" />
 </Solution>

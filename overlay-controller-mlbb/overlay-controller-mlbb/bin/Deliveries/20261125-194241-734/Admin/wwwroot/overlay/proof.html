@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Overlay preview</title><link rel="stylesheet" href="design.css">
+<style>
+  * {box-sizing:border-box} html,body {width:100%;height:100%;overflow:hidden;margin:0;background:#171c20;color:#c0ccc9;font:14px "Segoe UI",sans-serif}
+  #frame {position:absolute;top:0;left:0;width:1920px;height:1080px;transform-origin:0 0;overflow:hidden}
+  #message {position:absolute;inset:0;margin:0;display:grid;place-items:center;text-align:center;padding:10px}
+  #message:empty {display:none} video {pointer-events:none} .dp-logo:not([src]),img:not([src]) {visibility:hidden}
+</style></head><body><div id="frame" aria-hidden="true"></div><p id="message" role="status">Select an overlay</p>
+<script src="renderer.js"></script><script src="proof.js"></script></body></html>

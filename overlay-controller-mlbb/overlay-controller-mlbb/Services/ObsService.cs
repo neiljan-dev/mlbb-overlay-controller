@@ -1,4 +1,6 @@
 ﻿using System.Windows;
+using System.IO;
+using System.Windows.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using OBSWebsocketDotNet;
 
@@ -42,11 +44,61 @@ public partial class ObsService : ObservableObject
         });
     }
 
+    public Task<string> CheckBrowserSourceAsync(WebServerHost server) => Task.Run(() =>
+    {
+        var obs = Volatile.Read(ref _obs);
+        if (obs == null || !obs.IsConnected)
+            return "OBS WebSocket is disconnected. Source configuration could not be checked.";
+        try
+        {
+            var scene = obs.GetCurrentProgramScene();
+            var results = new List<string>();
+            foreach (var input in obs.GetInputList("browser_source"))
+            {
+                var settings = obs.GetInputSettings(input.InputName).Settings;
+                if (!Uri.TryCreate((string?)settings["url"], UriKind.Absolute, out var url) ||
+                    url.Scheme != Uri.UriSchemeHttp || !url.IsLoopback || url.Port != server.Port || url.AbsolutePath.TrimEnd('/') != "/overlay") continue;
+                var name = System.Web.HttpUtility.ParseQueryString(url.Query)["source"];
+                var active = obs.GetSourceActive(input.InputName).VideoActive;
+                var connected = !string.IsNullOrWhiteSpace(name) && server.Clients.HasSource(name);
+                var status = active ? "active" : "inactive";
+                var page = connected ? "named browser page connected" : "named browser page not connected";
+                results.Add($"{input.InputName} · {status} · {page}");
+            }
+
+            return results.Count == 0
+                ? $"OBS program scene: {scene}. No browser input uses this app's overlay URL."
+                : $"OBS program scene: {scene}\n" + string.Join("\n", results);
+        }
+        catch (Exception ex) { return "OBS source check failed. " + ex.Message.Split('\n')[0]; }
+    });
+
+    public Task<(string SceneName, BitmapSource Image)?> CaptureProgramPreviewAsync() =>
+        Task.Run<(string SceneName, BitmapSource Image)?>(() =>
+        {
+            var obs = Volatile.Read(ref _obs);
+            if (obs is not { IsConnected: true }) return null;
+
+            var scene = obs.GetCurrentProgramScene();
+            var screenshot = obs.GetSourceScreenshot(scene, "jpg", imageWidth: 640, imageHeight: 360, imageCompressionQuality: 75);
+            // OBS sends a data URL. The decoder only needs the base64 payload.
+            var payload = screenshot[(screenshot.IndexOf(',') + 1)..];
+            using var stream = new MemoryStream(Convert.FromBase64String(payload));
+            var frame = BitmapFrame.Create(stream, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+            frame.Freeze();
+
+            return obs.IsConnected && ReferenceEquals(obs, Volatile.Read(ref _obs)) ? (scene, frame) : null;
+        });
+
     public void Stop()
     {
-        _cts?.Cancel();
-        _cts = null;
-        lock (_gate) Drop();
+        lock (_gate)
+        {
+            _cts?.Cancel();
+            _cts?.Dispose();
+            _cts = null;
+            Drop();
+        }
     }
 
     /// <summary>Connects right now using the saved settings (used by "Save and connect").</summary>
@@ -58,6 +110,7 @@ public partial class ObsService : ObservableObject
 
         lock (_gate)
         {
+            if (_cts == null) return;
             Drop();
 
             var obs = new OBSWebsocket();
@@ -66,23 +119,23 @@ public partial class ObsService : ObservableObject
             // Ignore events from an old connection attempt (ReferenceEquals check)
             obs.Connected += (_, _) =>
             {
-                if (ReferenceEquals(obs, _obs)) SetStatus(ObsStatus.Connected, "OBS: connected");
+                SetStatus(obs, ObsStatus.Connected, "OBS: connected");
             };
             obs.Disconnected += (_, _) =>
             {
-                if (ReferenceEquals(obs, _obs))
-                    SetStatus(ObsStatus.Disconnected, "OBS: not connected (retrying every 4 seconds)");
+                SetStatus(obs, ObsStatus.Disconnected, _settings.Current.AutoConnectObs
+                    ? "OBS: disconnected · retrying" : "OBS: disconnected");
             };
 
-            if (showConnecting) SetStatus(ObsStatus.Connecting, "OBS: connecting...");
+            if (showConnecting) SetStatus(obs, ObsStatus.Connecting, "OBS: connecting...");
 
             try
             {
-                obs.ConnectAsync($"ws://{s.ObsHost}:{s.ObsPort}", s.ObsPassword);
+                obs.ConnectAsync(new UriBuilder("ws", s.ObsHost, s.ObsPort).Uri.AbsoluteUri, s.ObsPassword);
             }
             catch (Exception ex)
             {
-                SetStatus(ObsStatus.Disconnected, "OBS: " + ex.Message.Split('\n')[0]);
+                SetStatus(obs, ObsStatus.Disconnected, "OBS: " + ex.Message.Split('\n')[0]);
             }
         }
     }
@@ -97,10 +150,11 @@ public partial class ObsService : ObservableObject
     }
 
     // Events arrive on background threads, so change the properties on the UI thread
-    private void SetStatus(ObsStatus status, string text)
+    private void SetStatus(OBSWebsocket source, ObsStatus status, string text)
     {
         void Apply()
         {
+            if (!ReferenceEquals(source, Volatile.Read(ref _obs))) return;
             Status = status;
             StatusText = text;
         }

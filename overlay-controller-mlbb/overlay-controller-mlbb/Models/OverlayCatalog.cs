@@ -1,7 +1,10 @@
 ﻿namespace MlbbOverlay.Models;
 
 /// <summary>One overlay in the Overlay Animation list.</summary>
-public record OverlayInfo(string Key, string Label, string Layer);
+public record OverlayInfo(string Key, string Label, string Layer)
+{
+    public string ActionLabel => Layer == OverlayLayers.Base ? "Stage" : "Play";
+}
 
 /// <summary>Every overlay the app can show. The editor (Milestone 9) will add the ones you design.</summary>
 public static class OverlayCatalog
@@ -28,6 +31,7 @@ public static class OverlayCatalog
 
         new("result.ov", "Result (stays)", OverlayLayers.Base),
         new("mvp.ov", "MVP (stays)", OverlayLayers.Base),
+        new("nextmatch.ov", "Next match (stays)", OverlayLayers.Base),
         new("status.ov", "Status (stays)", OverlayLayers.Base),
 
         new("ad1", "Ad 1, 2 min timer (stays)", OverlayLayers.Base),

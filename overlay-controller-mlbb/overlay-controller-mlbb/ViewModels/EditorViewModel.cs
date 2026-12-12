@@ -1,4 +1,4 @@
-﻿using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MlbbOverlay.Models;
 using MlbbOverlay.Services;
@@ -8,7 +8,7 @@ namespace MlbbOverlay.ViewModels;
 /// <summary>The editor screen: a top bar around the editor page (shown in WebView2).</summary>
 public partial class EditorViewModel : ObservableObject
 {
-    private readonly Navigator _navigator;
+    private readonly DesignListViewModel _library;
     private readonly OverlayService _overlays;
     private readonly WebServerHost _server;
     private readonly MatchStateService _match;
@@ -39,14 +39,14 @@ public partial class EditorViewModel : ObservableObject
         }
     }
 
-    public EditorViewModel(string key, string title, string layer, Navigator navigator,
+    public EditorViewModel(string key, string title, string layer, DesignListViewModel library,
                            OverlayService overlays, WebServerHost server, MatchStateService match,
                            GameActionService actions, DialogService dialogs)
     {
         Key = key;
         Title = title;
         Layer = layer;
-        _navigator = navigator;
+        _library = library;
         _overlays = overlays;
         _server = server;
         _match = match;
@@ -54,17 +54,22 @@ public partial class EditorViewModel : ObservableObject
         _dialogs = dialogs;
     }
 
+    [ObservableProperty] private bool _isSaving;
+
     private async Task<bool> SaveAsync()
     {
-        if (Bridge == null)
+        if (IsSaving) return false;
+        var bridge = Bridge;
+        if (bridge == null)
         {
             Message = "The editor is not ready yet.";
             return false;
         }
 
+        IsSaving = true;
         try
         {
-            var json = await Bridge.GetDesignJsonAsync();
+            var json = await bridge.GetDesignJsonAsync();
             if (string.IsNullOrWhiteSpace(json))
             {
                 Message = "The editor is not ready yet.";
@@ -72,7 +77,11 @@ public partial class EditorViewModel : ObservableObject
             }
 
             _overlays.Save(Key, Title, Layer, json);
-            await Bridge.MarkCleanAsync();
+            if (!await bridge.MarkCleanAsync(json))
+            {
+                Message = "Saved. Newer edits are still open.";
+                return false;
+            }
             Message = "Saved.";
             return true;
         }
@@ -81,6 +90,7 @@ public partial class EditorViewModel : ObservableObject
             Message = "Could not save: " + ex.Message;
             return false;
         }
+        finally { IsSaving = false; }
     }
 
     [RelayCommand]
@@ -89,7 +99,7 @@ public partial class EditorViewModel : ObservableObject
     [RelayCommand]
     private async Task SaveAndContinue()
     {
-        if (await SaveAsync()) _navigator.Navigate<DesignListViewModel>();
+        if (await SaveAsync()) _library.ReturnFromEditor(Key);
     }
 
     [RelayCommand]
@@ -110,22 +120,30 @@ public partial class EditorViewModel : ObservableObject
         }
     }
 
+    public async Task<bool> CanLeaveAsync()
+    {
+        if (IsSaving) return false;
+        if (Bridge == null) return true;
+        try
+        {
+            if (!await Bridge.IsDirtyAsync()) return true;
+        }
+        catch (Exception)
+        {
+            return _dialogs.Confirm("The editor could not check for unsaved changes. Discard any edits and leave?", "Close editor");
+        }
+
+        return _dialogs.AskToSave(Title) switch
+        {
+            true => await SaveAsync(),
+            false => true,
+            null => false
+        };
+    }
+
     [RelayCommand]
     private async Task Back()
     {
-        if (Bridge != null)
-        {
-            try
-            {
-                if (await Bridge.IsDirtyAsync() &&
-                    !_dialogs.Confirm("You have unsaved changes. Leave without saving?", "Unsaved changes"))
-                    return;
-            }
-            catch
-            {
-                // if the editor can't answer, just leave
-            }
-        }
-        _navigator.Navigate<DesignListViewModel>();
+        if (await CanLeaveAsync()) _library.ReturnFromEditor(Key);
     }
 }

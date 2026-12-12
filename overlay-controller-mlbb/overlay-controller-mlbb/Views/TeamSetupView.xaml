@@ -1,67 +1,33 @@
-﻿<UserControl x:Class="MlbbOverlay.Views.TeamSetupView"
-             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <Grid Margin="32,24">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="*"/>
-            <RowDefinition Height="Auto"/>
-        </Grid.RowDefinitions>
-
-        <!-- Top bar -->
-        <StackPanel Grid.Row="0" Orientation="Horizontal">
-            <Button Content="Home" Command="{Binding BackCommand}" Style="{StaticResource SmallButton}"/>
-            <TextBlock Text="Team Setup" Style="{StaticResource TitleText}"
-                       Margin="20,0,0,0" VerticalAlignment="Center"/>
-        </StackPanel>
-
-        <!-- Profile + series format -->
-        <Grid Grid.Row="1" Margin="0,20,0,16">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto"/>
-                <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="Auto"/>
-            </Grid.ColumnDefinitions>
-
-            <StackPanel Orientation="Horizontal">
-                <TextBlock Text="Profile" Style="{StaticResource MutedText}"
-                           VerticalAlignment="Center" Margin="0,0,10,0"/>
-                <ComboBox AutomationProperties.Name="Tournament profile" Width="220" Height="34" VerticalContentAlignment="Center"
-                          ItemsSource="{Binding Profiles}" DisplayMemberPath="Name"
-                          SelectedItem="{Binding SelectedProfile}"/>
-                <Button Content="New" Command="{Binding NewProfileCommand}"
-                        Style="{StaticResource SmallButton}" Margin="8,0,0,0"/>
-                <Button Content="Delete" Command="{Binding DeleteProfileCommand}"
-                        Style="{StaticResource SmallButton}" Margin="8,0,0,0"/>
+<UserControl x:Class="MlbbOverlay.Views.TeamSetupView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <DockPanel Margin="24,16">
+        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                <Button Content="Start rehearsal" Command="{Binding StartRehearsalCommand}" Style="{StaticResource SmallButton}" Margin="0,0,8,0"/>
+                <Button Content="_Open match controls" Command="{Binding ProceedCommand}" Style="{StaticResource AccentButton}"/>
             </StackPanel>
-
-            <StackPanel Grid.Column="2" Orientation="Horizontal">
-                <TextBlock Text="Series" Style="{StaticResource MutedText}"
-                           VerticalAlignment="Center" Margin="0,0,10,0"/>
-                <ComboBox AutomationProperties.Name="Series format" Width="100" Height="34" VerticalContentAlignment="Center"
-                          ItemsSource="{Binding Formats}" SelectedItem="{Binding Format}"/>
-            </StackPanel>
-        </Grid>
-
-        <!-- The two team panels (each drawn by TeamEditorView) -->
-        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="16"/>
-                    <ColumnDefinition Width="*"/>
-                </Grid.ColumnDefinitions>
-                <ContentControl Grid.Column="0" Content="{Binding Team1}" VerticalAlignment="Top"/>
-                <ContentControl Grid.Column="2" Content="{Binding Team2}" VerticalAlignment="Top"/>
-            </Grid>
+            <TextBlock Text="Team setup" Style="{StaticResource TitleText}"/>
+        </DockPanel>
+        <TextBlock DockPanel.Dock="Top" Text="{Binding ErrorText}" Style="{StaticResource InlineFeedback}" Foreground="{DynamicResource ErrorBrush}"/>
+        <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,1" Padding="0,8" Margin="0,0,0,12">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                    <Label Content="_Series" Target="{Binding ElementName=Series}" VerticalAlignment="Center" Margin="0,0,5,0"/>
+                    <ComboBox Name="Series" Width="88" ItemsSource="{Binding Formats}" SelectedItem="{Binding Format}"/>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal">
+                    <Label Content="Tournament _profile" Target="{Binding ElementName=Profile}" VerticalAlignment="Center" Padding="0" Margin="0,0,8,0"/>
+                    <ComboBox Name="Profile" Width="156" ItemsSource="{Binding Profiles}" DisplayMemberPath="Name" SelectedItem="{Binding SelectedProfile}"/>
+                    <Button Content="New profile" Command="{Binding NewProfileCommand}" Style="{StaticResource SmallButton}" Margin="8,0,0,0"/>
+                    <Button Content="Delete profile" Command="{Binding DeleteProfileCommand}" Style="{StaticResource QuietButton}" Margin="2,0,0,0"/>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <UniformGrid x:Name="TeamPanels" Columns="2" VerticalAlignment="Top">
+                <ContentControl Name="FirstTeam" Margin="0,0,7,0" Content="{Binding Team1}" Focusable="False" VerticalAlignment="Top"/>
+                <ContentControl Name="SecondTeam" Margin="7,0,0,0" Content="{Binding Team2}" Focusable="False" VerticalAlignment="Top"/>
+            </UniformGrid>
         </ScrollViewer>
-
-        <!-- Bottom bar -->
-        <Grid Grid.Row="3" Margin="0,16,0,0">
-            <TextBlock Text="{Binding ErrorText}" Foreground="#FF9292" Margin="0,0,156,0" TextWrapping="Wrap" VerticalAlignment="Center"/>
-            <Button Content="Open controller" Command="{Binding ProceedCommand}"
-                    Style="{StaticResource AccentButton}" HorizontalAlignment="Right" MinWidth="140"/>
-        </Grid>
-    </Grid>
+    </DockPanel>
 </UserControl>

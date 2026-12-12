@@ -6,6 +6,12 @@
    .dl = loop animation
    .db = the visual box (background, corners, border, content) */
 .de { position: absolute; box-sizing: border-box; }
+[data-draft-phase][hidden] { display: none !important; }
+[data-draft-exiting] > .da > .dl { animation-play-state: paused; }
+.dz-mirrored > .da, .dz-mirrored > .db { scale: -1 1; }
+.dz-arrow { width: 100%; height: 100%; clip-path: polygon(0 32%, 62% 32%, 62% 0, 100% 50%, 62% 100%, 62% 68%, 0 68%); }
+.dz-track, .dz-fill { width: 100%; height: 100%; }
+[data-progress] { transform-origin: left center; transition: transform 200ms linear; }
 .da, .dl { width: 100%; height: 100%; }
 .db { position: relative; width: 100%; height: 100%; box-sizing: border-box; overflow: hidden; }
 .de-text .db { overflow: visible; }
@@ -54,6 +60,7 @@
                           40% { transform: translateX(6px); } 60% { transform: translateX(-4px); } 80% { transform: translateX(4px); } }
 @keyframes dzloop-spin  { to { transform: rotate(360deg); } }
 @keyframes dzloop-blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
+@keyframes dzloop-sweep { 0% { clip-path: inset(0 100% 0 0); } 55% { clip-path: inset(0); } 100% { clip-path: inset(0 0 0 100%); } }
 
 /* ---------- Video and looping ads ---------- */
 .db video { width: 100%; height: 100%; display: block; }

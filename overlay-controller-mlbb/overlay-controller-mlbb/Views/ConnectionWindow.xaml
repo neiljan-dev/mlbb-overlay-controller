@@ -1,25 +1,33 @@
-﻿<Window x:Class="MlbbOverlay.Views.ConnectionWindow"
+<Window x:Class="MlbbOverlay.Views.ConnectionWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="OBS and Overlay Server" Width="600" SizeToContent="Height" MaxHeight="700"
-        WindowStartupLocation="CenterOwner" ResizeMode="NoResize"
-        Background="{StaticResource BgBrush}" Foreground="{StaticResource TextBrush}">
-    <ScrollViewer VerticalScrollBarVisibility="Auto">
-        <StackPanel Margin="28">
-
+        Title="Connections" Width="620" Height="470" MaxHeight="{Binding Source={x:Static SystemParameters.WorkArea}, Path=Height}"
+        WindowStartupLocation="CenterOwner" ResizeMode="CanResize" MinWidth="480" MinHeight="350"
+        Background="{DynamicResource BgBrush}" Foreground="{DynamicResource TextBrush}">
+    <DockPanel Margin="18">
+        <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+            <TextBlock Text="{Binding Message}" Style="{StaticResource InlineFeedback}"/>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,6,0,0">
+                <Button Content="Close" IsCancel="True" Style="{StaticResource SmallButton}" Click="Close_Click"/>
+                <Button Content="Save and connect" Style="{StaticResource AccentButton}" Command="{Binding SaveAndConnectCommand}" Margin="8,0,0,0"/>
+            </StackPanel>
+        </StackPanel>
+        <TabControl Background="{DynamicResource BgBrush}" BorderBrush="{DynamicResource LineBrush}" AutomationProperties.Name="Connection settings">
+            <TabItem Header="Browser source">
+                <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="14">
             <!-- Overlay server -->
-            <TextBlock Text="Overlay server" FontSize="16" FontWeight="Bold"
-                       Foreground="{StaticResource AccentBrush}"/>
+            <TextBlock Text="OBS browser source" FontSize="16" FontWeight="Bold"
+                       Foreground="{DynamicResource TextBrush}"/>
             <TextBlock Text="{Binding Server.StatusText}" Style="{StaticResource MutedText}" Margin="0,6,0,12"/>
 
-            <TextBlock Text="Browser Source URL for OBS (width 1920, height 1080):"
+            <TextBlock Text="Use this URL in a 1920 × 1080 OBS browser source. The source name appears in Match controls."
                        Style="{StaticResource MutedText}"/>
             <Grid Margin="0,4,0,8">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-                <TextBox Height="34" IsReadOnly="True" VerticalContentAlignment="Center"
+                <TextBox Height="34" AutomationProperties.Name="Browser Source URL" IsReadOnly="True" VerticalContentAlignment="Center"
                          Text="{Binding OverlayUrl, Mode=OneWay}"/>
                 <Button Grid.Column="1" Content="Copy" Style="{StaticResource SmallButton}"
                         Margin="8,0,0,0" Command="{Binding CopyUrlCommand}"/>
@@ -28,16 +36,19 @@
             <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
                 <TextBlock Text="Overlay pages connected: " Style="{StaticResource MutedText}"/>
                 <TextBlock Text="{Binding Server.Clients.Count}" FontWeight="SemiBold"/>
-                <TextBlock Text="  (1 or more means OBS is loading the page)" Style="{StaticResource MutedText}"/>
+                <TextBlock Text="  (OBS and browser previews)" Style="{StaticResource MutedText}"/>
             </StackPanel>
 
             <TextBlock Text="Server port (restart the app after changing)" Style="{StaticResource MutedText}"/>
             <TextBox Width="120" Height="34" HorizontalAlignment="Left" Margin="0,4,0,24"
-                     VerticalContentAlignment="Center" Text="{Binding ServerPort}"/>
-
+                     VerticalContentAlignment="Center" AutomationProperties.Name="Overlay server port" Text="{Binding ServerPort}"/>
+                </StackPanel></ScrollViewer>
+            </TabItem>
+            <TabItem Header="OBS WebSocket">
+                <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="14">
             <!-- OBS connection -->
-            <TextBlock Text="OBS WebSocket" FontSize="16" FontWeight="Bold"
-                       Foreground="{StaticResource AccentBrush}"/>
+            <TextBlock Text="WebSocket connection" FontSize="16" FontWeight="Bold"
+                       Foreground="{DynamicResource TextBrush}"/>
             <StackPanel Orientation="Horizontal" Margin="0,6,0,12">
                 <Ellipse Style="{StaticResource ObsDot}" Margin="0,0,8,0"/>
                 <TextBlock Text="{Binding Obs.StatusText}" Style="{StaticResource MutedText}"/>
@@ -52,41 +63,38 @@
                 <StackPanel>
                     <TextBlock Text="Host" Style="{StaticResource MutedText}"/>
                     <TextBox Height="34" Margin="0,4,0,0" VerticalContentAlignment="Center"
-                             Text="{Binding ObsHost}"/>
+                             AutomationProperties.Name="OBS host" Text="{Binding ObsHost}"/>
                 </StackPanel>
                 <StackPanel Grid.Column="2">
                     <TextBlock Text="Port" Style="{StaticResource MutedText}"/>
                     <TextBox Height="34" Margin="0,4,0,0" VerticalContentAlignment="Center"
-                             Text="{Binding ObsPort}"/>
+                             AutomationProperties.Name="OBS port" Text="{Binding ObsPort}"/>
                 </StackPanel>
             </Grid>
 
             <TextBlock Text="Password" Style="{StaticResource MutedText}" Margin="0,12,0,0"/>
-            <PasswordBox x:Name="PasswordInput" Height="34" Margin="0,4,0,12"
+            <PasswordBox x:Name="PasswordInput" AutomationProperties.Name="OBS password" Height="34" Margin="0,4,0,12"
                          VerticalContentAlignment="Center" PasswordChanged="Password_Changed"/>
 
             <CheckBox Content="Connect to OBS automatically (and reconnect if it drops)"
                       IsChecked="{Binding AutoConnect}"/>
-
-            <Button Content="Save and connect" Style="{StaticResource AccentButton}"
-                    HorizontalAlignment="Left" Margin="0,14,0,0" Command="{Binding SaveAndConnectCommand}"/>
-
+                </StackPanel></ScrollViewer>
+            </TabItem>
+            <TabItem Header="Output test">
+                <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="14">
             <!-- Test -->
             <TextBlock Text="Test the overlay" FontSize="16" FontWeight="Bold"
-                       Foreground="{StaticResource AccentBrush}" Margin="0,28,0,8"/>
+                       Foreground="{DynamicResource TextBrush}" Margin="0,0,0,8"/>
             <StackPanel Orientation="Horizontal">
-                <Button Content="Show test (stays)" Style="{StaticResource SmallButton}"
+                <Button Content="Show persistent test" Style="{StaticResource SmallButton}"
                         Command="{Binding ShowTestStaysCommand}"/>
-                <Button Content="Show test (3 seconds)" Style="{StaticResource SmallButton}"
+                <Button Content="Show 3-second test" Style="{StaticResource SmallButton}"
                         Margin="8,0,0,0" Command="{Binding ShowTestThreeSecondsCommand}"/>
                 <Button Content="Hide all" Style="{StaticResource SmallButton}"
                         Margin="8,0,0,0" Command="{Binding HideAllCommand}"/>
             </StackPanel>
-
-            <TextBlock Text="{Binding Message}" Foreground="#F5A623" TextWrapping="Wrap" Margin="0,16,0,0"/>
-
-            <Button Content="Close" Style="{StaticResource SmallButton}"
-                    HorizontalAlignment="Right" Margin="0,16,0,0" Click="Close_Click"/>
-        </StackPanel>
-    </ScrollViewer>
+                </StackPanel></ScrollViewer>
+            </TabItem>
+        </TabControl>
+    </DockPanel>
 </Window>

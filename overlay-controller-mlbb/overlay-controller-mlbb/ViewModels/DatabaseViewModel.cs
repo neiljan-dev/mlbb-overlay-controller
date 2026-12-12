@@ -1,4 +1,3 @@
-﻿using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MlbbOverlay.Models;
@@ -6,56 +5,51 @@ using MlbbOverlay.Services;
 
 namespace MlbbOverlay.ViewModels;
 
-public partial class DatabaseViewModel : ObservableObject
+public partial class DatabaseViewModel : HeroListViewModel
 {
-    private readonly Navigator _navigator;
-    private readonly HeroService _heroes;
     private readonly BulkImportService _import;
     private readonly DialogService _dialogs;
 
-    public ObservableCollection<Hero> Heroes { get; } = new();
+    [ObservableProperty] private bool _isBusy;
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(EditHeroCommand), nameof(DeleteHeroCommand))]
+    private Hero? _selectedHero;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsEditing))] private HeroEditViewModel? _editor;
+    public bool IsEditing => Editor != null;
+    private bool HasHero(Hero? hero) => hero != null;
 
-    [ObservableProperty] private string _searchText = "";
-    [ObservableProperty] private string _statusText = "";
-
-    public DatabaseViewModel(Navigator navigator, HeroService heroes,
-                             BulkImportService import, DialogService dialogs)
+    public DatabaseViewModel(HeroService heroes,
+                             BulkImportService import, DialogService dialogs) : base(heroes)
     {
-        _navigator = navigator;
-        _heroes = heroes;
         _import = import;
         _dialogs = dialogs;
-        Load();
     }
-
-    partial void OnSearchTextChanged(string value) => Load();
-
-    private void Load()
-    {
-        Heroes.Clear();
-        foreach (var hero in _heroes.GetAll(SearchText)) Heroes.Add(hero);
-        StatusText = $"Showing {Heroes.Count} of {_heroes.Count()} heroes";
-    }
-
-    [RelayCommand]
-    private void Back() => _navigator.Navigate<MainMenuViewModel>();
 
     [RelayCommand]
     private void AddHero()
     {
-        var editor = new HeroEditViewModel(null, _heroes, _dialogs);
-        if (_dialogs.ShowHeroEditor(editor)) Load();
+        OpenEditor(null);
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(HasHero))]
     private void EditHero(Hero? hero)
     {
         if (hero == null) return;
-        var editor = new HeroEditViewModel(hero, _heroes, _dialogs);
-        if (_dialogs.ShowHeroEditor(editor)) Load();
+        OpenEditor(hero);
     }
 
-    [RelayCommand]
+    private void OpenEditor(Hero? hero)
+    {
+        if (Editor != null) return;
+        Editor = new HeroEditViewModel(hero, HeroService, _dialogs);
+        Editor.CloseRequested += saved =>
+        {
+            Editor = null;
+            if (saved) Load();
+        };
+    }
+
+    [RelayCommand(CanExecute = nameof(HasHero))]
     private void DeleteHero(Hero? hero)
     {
         if (hero == null) return;
@@ -63,7 +57,7 @@ public partial class DatabaseViewModel : ObservableObject
 
         try
         {
-            _heroes.Delete(hero.Id);
+            HeroService.Delete(hero.Id);
             Load();
         }
         catch (Exception ex)
@@ -73,14 +67,15 @@ public partial class DatabaseViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void ImportFolder()
+    private async Task ImportFolder()
     {
         var folder = _dialogs.PickFolder();
         if (folder == null) return;
 
         try
         {
-            var result = _import.Import(folder);
+            IsBusy = true;
+            var result = await Task.Run(() => _import.Import(folder));
             Load();
 
             var message = $"Created: {result.Created}\nUpdated: {result.Updated}\nSkipped files: {result.Skipped.Count}";
@@ -96,12 +91,13 @@ public partial class DatabaseViewModel : ObservableObject
         {
             _dialogs.Error(ex.Message);
         }
+        finally { IsBusy = false; }
     }
 
     [RelayCommand]
     private void TestPicker()
     {
-        var picked = _dialogs.ShowHeroPicker(new HeroPickerViewModel(_heroes));
+        var picked = _dialogs.ShowHeroPicker(new HeroPickerViewModel(HeroService));
         if (picked != null) _dialogs.Info($"You picked: {picked.Name} ({picked.Role})", "Picker test");
     }
 }

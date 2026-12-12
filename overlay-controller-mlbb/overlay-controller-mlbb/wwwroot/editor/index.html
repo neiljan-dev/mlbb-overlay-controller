@@ -1,100 +1,72 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Overlay editor</title>
-  <link rel="stylesheet" href="/overlay/design.css">
-  <link rel="stylesheet" href="/editor/editor.css">
+  <link rel="stylesheet" href="/overlay/design.css"><link rel="stylesheet" href="/editor/editor.css">
 </head>
 <body>
 <div id="app">
-
-  <!-- Left: add elements, the list of elements, uploaded images and videos -->
-  <aside id="left">
-    <h3>Add element</h3>
-    <div class="btns">
-      <button id="btn-image">Image / video...</button>
-      <button id="btn-hero">Hero art...</button>
-      <button id="btn-rect">Rectangle</button>
-      <button id="btn-text">Text</button>
-      <button id="btn-timer">Timer</button>
-      <button id="btn-ads">Looping ads</button>
-    </div>
-    <input type="file" id="file" accept="image/*,video/webm" multiple hidden>
-    <p class="hint">Tip: drag a PNG or WebM from Explorer onto the canvas.</p>
-
-    <div class="head"><h3>Layers</h3><button id="btn-duplicate" disabled title="Duplicate selected layer (Ctrl+D)">Duplicate</button></div>
-    <p class="hint">Front layers appear first.</p>
-    <div id="layers"></div>
-
-    <div class="head">
-      <h3>Images and videos</h3>
-      <button id="btn-cleanup" title="Delete every file that no overlay uses">Remove unused</button>
-    </div>
-    <p class="hint">Click one to add it, or drag it onto the canvas. Hover a picture and click the cross to delete it. With a Looping ads element selected, a click adds it to that loop.</p>
-    <div id="assets"></div>
-  </aside>
-
-  <!-- Center: the 1920x1080 canvas -->
-  <main id="center">
-    <div id="toolbar">
-      <label>Zoom
-        <select id="zoom">
-          <option value="fit">Fit</option>
-          <option value="0.25">25%</option>
-          <option value="0.5">50%</option>
-          <option value="0.75">75%</option>
-          <option value="1">100%</option>
-        </select>
-      </label>
-      <label><input type="checkbox" id="chk-names"> Show placeholder names</label>
-      <label><input type="checkbox" id="chk-guides"> Guides</label>
-      <label id="lbl-duration" hidden title="How long this short overlay stays on screen. Empty = the default from Settings.">
-        Show for <input type="number" id="duration" min="0.5" max="60" step="0.5" placeholder="default"> seconds
-      </label>
-      <button id="btn-play">Preview animation</button>
-      <button id="btn-undo" disabled title="Undo the last edit (Ctrl+Z)">Undo</button>
-    </div>
-    <div id="viewport">
-      <div id="scaler">
-        <div id="wrap">
-          <div id="stage"></div>
-          <div id="sel"></div>
-        </div>
-      </div>
-    </div>
-    <footer><span>1920 × 1080</span><span id="status" role="status">Loading overlay…</span></footer>
-  </main>
-
-  <!-- Right: properties and placeholders -->
-  <aside id="right">
-    <div class="inspector-switch" role="group" aria-label="Inspector view">
-      <button data-panel="props" aria-pressed="true">Properties</button>
-      <button data-panel="animations" aria-pressed="false">Animation</button>
-      <button data-panel="bindings" aria-pressed="false">Placeholders</button>
-    </div>
-    <div id="props"></div>
-    <div id="animations" hidden></div>
-    <div id="bindings" hidden>
-    <p class="hint">Click one to add it. With a matching element selected, it is applied to that element.</p>
-    <input id="ph-filter" aria-label="Search placeholders" placeholder="Search placeholders...">
-    <div id="phs"></div>
-    </div>
-  </aside>
-
-</div>
-
-<!-- Hero art chooser -->
-<div id="hero-dialog" hidden>
-  <div class="dlg">
-    <h3>Hero art from your Database</h3>
-    <input id="hero-filter" placeholder="Search heroes...">
-    <div id="hero-list"></div>
-    <button id="hero-close">Close</button>
+  <div id="toolbar" role="group" aria-label="Canvas controls">
+    <button id="toggle-tools" aria-controls="left" aria-expanded="true">Tools</button>
+    <label>Zoom <select id="zoom"><option value="fit">Fit</option><option value="0.25">25%</option><option value="0.5">50%</option><option value="0.75">75%</option><option value="1">100%</option></select></label>
+    <label><input type="checkbox" id="chk-guides"> Guides</label>
+    <label><input type="checkbox" id="chk-names"> Field names</label>
+    <label id="lbl-duration" hidden>Duration <input type="number" id="duration" min="0.5" max="60" step="0.5" placeholder="Default" aria-label="Duration in seconds"> s</label>
+    <div class="history"><button id="btn-undo" disabled title="Undo (Ctrl+Z)">Undo</button><button id="btn-redo" disabled title="Redo (Ctrl+Y)">Redo</button></div>
+    <button id="btn-play">Preview animation</button>
+    <label>Draft preview <select id="draft-scenario"><option value="">Off</option><option value="idle">Waiting</option><option value="ban">Banning</option><option value="pick">Picking</option><option value="complete">Complete</option></select></label>
+    <label id="preview-side-label" hidden>Side <select id="preview-side"><option value="blue">Blue</option><option value="red">Red</option></select></label>
+    <label id="preview-slot-label" hidden>Slot <select id="preview-slot"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></label>
+    <button id="preview-confirm" hidden>Confirm pick</button>
+    <button id="toggle-inspector" aria-controls="right" aria-expanded="true">Inspector</button>
   </div>
+  <div id="workspace">
+    <aside id="left" aria-label="Design tools">
+      <div class="switch" role="group" aria-label="Design tools">
+        <button data-tool="insert" aria-pressed="true">Insert</button><button data-tool="stack" aria-pressed="false">Layers</button><button data-tool="media" aria-pressed="false">Media</button>
+      </div>
+      <section id="insert">
+        <h2>Add to canvas</h2>
+        <div class="btns">
+          <button id="btn-text"><b aria-hidden="true">T</b>Text</button>
+          <button id="btn-rect"><b aria-hidden="true">▭</b>Rectangle</button>
+          <button id="btn-image"><b aria-hidden="true">▧</b>Image or video…</button>
+          <button id="btn-timer"><b aria-hidden="true">◷</b>Timer</button>
+          <button id="btn-hero"><b aria-hidden="true">♙</b>Hero artwork…</button>
+          <button id="btn-ads"><b aria-hidden="true">↻</b>Looping ads</button>
+        </div>
+        <section id="draft-elements"><h2>Draft elements</h2>
+        <div class="btns">
+          <button id="btn-arrow">Ban arrow</button><button id="btn-highlight">Pick highlight</button>
+          <button id="btn-draft-timer">Draft timer</button><button id="btn-progress">Time bar</button>
+        </div></section>
+        <input type="file" id="file" accept=".png,.jpg,.jpeg,.webp,.gif,.svg,.webm" multiple hidden>
+      </section>
+      <section id="stack" hidden><div class="head"><h2>Layer order</h2><button id="btn-duplicate" disabled title="Duplicate selected layer (Ctrl+D)">Duplicate</button></div><p class="hint">Front to back</p><div id="layers"></div></section>
+      <section id="media" hidden><div class="head"><h2>Media library</h2><button id="btn-cleanup" title="Delete media unused by any overlay">Clean up…</button></div><p class="hint">Choose a file to add it to the canvas or the selected ad loop.</p><div id="assets"></div></section>
+    </aside>
+    <main id="center" aria-label="Design canvas">
+      <div id="viewport" tabindex="0" aria-label="Canvas. Arrow keys move the selected layer. Hold Shift to move 10 pixels.">
+        <div class="canvas-scroll"><div id="scaler"><div id="wrap"><div id="stage"></div><div id="sel"></div></div>
+          <div id="empty-canvas" hidden><strong>Empty canvas</strong><span>Insert an element or drop an image or WebM here.</span></div>
+        </div></div>
+      </div>
+    </main>
+    <aside id="right" aria-label="Layer inspector">
+      <div class="switch inspector-switch" role="group" aria-label="Inspector view">
+        <button data-panel="props" aria-pressed="true">Design</button>
+        <button data-panel="animations" aria-pressed="false">Animation</button>
+        <button data-panel="bindings" aria-pressed="false" title="Bind a layer to live match placeholders">Match fields</button>
+      </div>
+      <div id="props"></div><div id="animations" hidden></div>
+      <div id="bindings" hidden><h2>Match fields</h2><p class="hint">Choose a field to bind the selected layer or add it to the canvas.</p>
+        <input id="ph-filter" aria-label="Find match field" placeholder="Find a field…"><div id="phs"></div></div>
+    </aside>
+  </div>
+  <footer><span>1920 × 1080</span><span id="layer-count"></span><span id="status" role="status">Loading overlay…</span></footer>
 </div>
-
-<script src="/overlay/renderer.js"></script>
-<script src="/editor/editor.js"></script>
-</body>
-</html>
+<dialog id="hero-dialog" aria-labelledby="hero-dialog-title"><div class="dlg"><h2 id="hero-dialog-title">Hero artwork</h2>
+  <input id="hero-filter" aria-label="Search heroes" placeholder="Search heroes…"><div id="hero-list"></div><button id="hero-close">Close</button></div></dialog>
+<script src="/overlay/renderer.js"></script><script src="/editor/editor.js"></script>
+</body></html>

@@ -6,7 +6,7 @@
 
   const FONTS = ['Segoe UI', 'Arial', 'Impact', 'Bahnschrift', 'Trebuchet MS', 'Verdana', 'Tahoma', 'Georgia', 'Consolas'];
   const TYPE_LABEL = { rect: 'Rect', image: 'Image', placeholderImage: 'Placeholder', text: 'Text',
-                       video: 'Video', timer: 'Timer', adLoop: 'Ads' };
+                       video: 'Video', timer: 'Timer', adLoop: 'Ads', arrow: 'Arrow', progress: 'Time bar' };
   const CURSORS = { nw: 'nwse-resize', se: 'nwse-resize', ne: 'nesw-resize', sw: 'nesw-resize',
                     n: 'ns-resize', s: 'ns-resize', e: 'ew-resize', w: 'ew-resize' };
   const HANDLES = { nw: [0, 0], n: [50, 0], ne: [100, 0], e: [100, 50], se: [100, 100], s: [50, 100], sw: [0, 100], w: [0, 50] };
@@ -19,7 +19,7 @@
     ['slideTop', 'Slide: top edge'], ['slideBottom', 'Slide: bottom edge'],
     ['zoom', 'Zoom'], ['pop', 'Pop'], ['spin', 'Spin'], ['blur', 'Blur'], ['wipe', 'Wipe']
   ];
-  const LOOP_PRESETS = [['pulse', 'Pulse'], ['float', 'Float'], ['glow', 'Glow'], ['shake', 'Shake'], ['spin', 'Spin'], ['blink', 'Blink']];
+  const LOOP_PRESETS = [['pulse', 'Pulse'], ['sweep', 'Sweep'], ['float', 'Float'], ['glow', 'Glow'], ['shake', 'Shake'], ['spin', 'Spin'], ['blink', 'Blink']];
   const EASINGS = [['ease-out', 'Ease out'], ['ease-in', 'Ease in'], ['ease-in-out', 'Ease in-out'],
                    ['ease', 'Ease'], ['linear', 'Linear'], ['bounce', 'Bounce']];
 
@@ -37,7 +37,11 @@
   let dirty = false;
   let ready = false;
   let previewing = false;   // true while "Play animation" runs
-  let history = [];         // snapshots, for undo
+  let scenarioData = null;
+  let scenarioTurn = 0;
+  let history = [];
+  let historyIndex = 0;
+  let savedSnapshot = '';
   const inputs = {};        // property name -> { input, type } of the selected element
 
   const uid = () => 'e' + Math.random().toString(36).slice(2, 8);
@@ -50,27 +54,32 @@
   const setStatus = text => { $('status').textContent = text; };
   function updateStatus() {
     setStatus(dirty ? 'Unsaved changes' : 'All changes saved');
-    $('btn-undo').disabled = history.length < 2 || previewing;
+    $('status').classList.toggle('dirty', dirty);
+    $('btn-undo').disabled = historyIndex === 0 || previewing;
+    $('btn-redo').disabled = historyIndex === history.length - 1 || previewing;
   }
 
   const snapshot = () => JSON.stringify(design);
 
   function commit() {
     const s = snapshot();
-    if (history[history.length - 1] !== s) {
+    if (history[historyIndex] !== s) {
+      history.splice(historyIndex + 1);
       history.push(s);
       if (history.length > 100) history.shift();
+      historyIndex = history.length - 1;
     }
-    dirty = true;
+    dirty = s !== savedSnapshot;
     updateStatus();
   }
 
-  function undo() {
-    if (history.length < 2) return;
-    history.pop();
-    design = JSON.parse(history[history.length - 1]);
+  function stepHistory(direction) {
+    const next = historyIndex + direction;
+    if (next < 0 || next >= history.length || previewing) return;
+    historyIndex = next;
+    design = JSON.parse(history[next]);
     if (!current()) selectedId = null;
-    dirty = true;
+    dirty = history[next] !== savedSnapshot;
     refreshDuration();
     renderAll();
   }
@@ -101,8 +110,11 @@
   function renderStage() {
     const stage = $('stage');
     // Animations (and ads, videos) only run while "Play animation" is on, so the canvas stays still while you edit
-    stage.innerHTML = R.designToHtml(design, { showNames, animate: previewing });
-    R.applyData(stage, sample);
+    stage.innerHTML = R.designToHtml(design, { showNames: showNames && !scenarioData, animate: previewing });
+    const data = scenarioData || sample;
+    R.applyData(stage, !previewing && data['draft.clock'] !== 'running' && data['draft.clock'] !== 'paused'
+      ? { ...data, 'draft.clock': 'paused', 'draft.durationMs': '60000', 'draft.remainingMs': '30000', 'draft.endMs': '' }
+      : data);
   }
 
   // Quick update of the position and size of one element (used while dragging)
@@ -263,8 +275,10 @@
     const box = $('layers');
     $('btn-duplicate').disabled = !current() || previewing;
     box.innerHTML = '';
+    $('empty-canvas').hidden = design.elements.length > 0;
+    $('layer-count').textContent = design.elements.length === 1 ? '1 layer' : design.elements.length + ' layers';
     if (!design.elements.length) {
-      box.innerHTML = '<p class="hint">Nothing yet. Add an element above.</p>';
+      box.innerHTML = '<p class="hint">Use Insert to add the first layer.</p>';
       return;
     }
 
@@ -277,17 +291,27 @@
         '<button data-a="down" title="Send back">&#8595;</button>' +
         '<button data-a="del" title="Delete">&#10005;</button>';
 
+      row.querySelector('[data-a=up]').disabled = el === design.elements.at(-1);
+      row.querySelector('[data-a=down]').disabled = el === design.elements[0];
       const label = row.querySelector('.nm');
       label.setAttribute('aria-pressed', String(el.id === selectedId));
       const tag = document.createElement('span');
       tag.className = 'tag';
-      tag.textContent = TYPE_LABEL[el.type] || el.type;
+      tag.textContent = el.name === TYPE_LABEL[el.type] ? '' : TYPE_LABEL[el.type] || el.type;
       label.appendChild(tag);
       label.appendChild(document.createTextNode(el.name || ''));
 
       row.addEventListener('click', e => {
         const action = e.target.dataset.a;
-        if (action) { e.stopPropagation(); layerAction(el.id, action); }
+        if (action) {
+          e.stopPropagation();
+          const index = [...box.children].indexOf(row);
+          layerAction(el.id, action);
+          if (e.detail === 0) {
+            const names = box.querySelectorAll('.nm');
+            (names[Math.min(index, names.length - 1)] || document.querySelector('[data-tool="stack"]')).focus();
+          }
+        }
         else {
           select(el.id);
           if (e.detail === 0) box.querySelector('.row.on .nm')?.focus();
@@ -583,7 +607,18 @@
       easing.value = saved && saved.easing ? saved.easing : defaultEase;
     }
 
+    let count = null;
+    if (name === 'loop') {
+      count = document.createElement('input');
+      count.type = 'number';
+      count.min = 0;
+      count.step = 1;
+      count.value = saved?.count || 0;
+    }
+    const fields = [ms, delay, easing, count].filter(Boolean);
+    for (const field of fields) field.disabled = !preset.value;
     const update = () => {
+      for (const field of fields) field.disabled = !preset.value;
       if (!preset.value) {
         if (el.anim) {
           delete el.anim[name];
@@ -594,6 +629,7 @@
         const cfg = { preset: preset.value, ms: Number(ms.value) || defaultMs };
         if (delay) cfg.delay = Number(delay.value) || 0;
         if (easing) cfg.easing = easing.value;
+        if (count) cfg.count = Math.max(0, Math.floor(Number(count.value) || 0));
         el.anim[name] = cfg;
       }
       dirty = true;
@@ -605,9 +641,10 @@
     grid.appendChild(labeled('Duration (ms)', ms));
     if (delay) grid.appendChild(labeled('Delay (ms)', delay));
     if (easing) grid.appendChild(labeled('Easing', easing));
+    if (count) grid.appendChild(labeled('Cycles (0 = continuous)', count));
 
     preset.addEventListener('change', () => { update(); commit(); });
-    [ms, delay, easing].filter(Boolean).forEach(input => {
+    fields.forEach(input => {
       input.addEventListener('input', update);
       input.addEventListener('change', commit);
     });
@@ -627,6 +664,7 @@
   }
 
   function renderAnimation(box, el) {
+    renderTrigger(box, el);
     addAnimGroup(box, el, 'in', 'Entrance', IN_OUT_PRESETS, true, 500, 'ease-out');
     addAnimGroup(box, el, 'out', 'Exit', IN_OUT_PRESETS, true, 400, 'ease-in');
     addAnimGroup(box, el, 'loop', 'Loop (starts after the entrance)', LOOP_PRESETS, false, 1500, null);
@@ -638,13 +676,49 @@
     box.appendChild(stagger);
   }
 
+  function choice(box, label, values, selected, change) {
+    const input = document.createElement('select');
+    for (const [value, text] of values) input.add(new Option(text, value));
+    input.value = selected;
+    input.addEventListener('change', () => change(input.value));
+    box.appendChild(labeled(label, input));
+  }
+
+  function renderTrigger(box, el) {
+    if (layer === 'event') return;
+    subhead(box, 'Draft trigger');
+    const rule = el.trigger || {};
+    function update(changes) {
+      const next = { ...rule, ...changes };
+      if (!next.side || next.phase !== 'pick') delete next.slot;
+      if (!next.phase) delete el.trigger;
+      else el.trigger = next;
+      commit();
+      renderProps();
+      renderStage();
+    }
+    choice(box, 'Show layer during', [['', 'Whole overlay'], ['draft', 'Pick or ban'], ['ban', 'Banning'], ['pick', 'Picking']],
+      rule.phase || '', phase => update({ phase }));
+    if (!rule.phase) return;
+    choice(box, 'Acting side', [['', 'Either side'], ['blue', 'Blue'], ['red', 'Red']],
+      rule.side || '', side => update({ side }));
+    if (rule.side && rule.phase === 'pick') {
+      const slots = [1, 2, 3, 4, 5].map(n => [n, 'Slot ' + n]);
+      choice(box, 'Active unconfirmed slot', [['', 'Any slot'], ...slots], rule.slot || '',
+        value => update({ slot: Number(value) || undefined }));
+    }
+    choice(box, 'Direction', [['', 'As drawn'], ['left', 'Blue faces left'], ['right', 'Blue faces right']],
+      rule.mirror ? rule.blueDirection || 'left' : '', value => update({ mirror: !!value, blueDirection: value || undefined }));
+  }
+
   // Plays entrances, loops, videos and ads, holds a moment, then plays the exits
   async function playAnimation() {
     if (previewing) return;
     previewing = true;
+    $('draft-scenario').disabled = true;
     $('stage').classList.add('previewing');
     $('btn-play').disabled = true;
-    $('btn-undo').disabled = true;
+    $('btn-undo').disabled = $('btn-redo').disabled = true;
     $('btn-duplicate').disabled = true;
     $('btn-play').textContent = 'Previewing…';
     positionSelection();           // hides the selection box
@@ -658,6 +732,7 @@
     await wait(outMs + 500);
 
     previewing = false;
+    $('draft-scenario').disabled = false;
     $('stage').classList.remove('previewing');
     $('btn-play').disabled = false;
     $('btn-play').textContent = 'Preview animation';
@@ -665,6 +740,45 @@
     updateStatus();
     renderStage();
     positionSelection();
+  }
+
+  function previewDraft(confirm = false) {
+    const phase = $('draft-scenario').value;
+    const side = $('preview-side').value;
+    const slot = $('preview-slot').value;
+    const wasPreviewing = !!scenarioData;
+    const active = phase === 'ban' || phase === 'pick';
+    $('preview-side-label').hidden = !active;
+    $('preview-slot-label').hidden = $('preview-confirm').hidden = phase !== 'pick';
+    $('preview-confirm').disabled = confirm;
+    previewing = !!phase;
+    $('btn-play').disabled = previewing;
+    $('left').inert = $('right').inert = $('viewport').inert = previewing;
+    $('stage').classList.toggle('previewing', previewing);
+    if (phase) {
+      if (!confirm) scenarioTurn++;
+      const data = { ...sample, 'draft.phase': phase, 'draft.side': active ? side : '',
+        'draft.clock': active ? 'running' : 'idle', 'draft.durationMs': '60000',
+        'draft.endMs': active ? (confirm ? scenarioData['draft.endMs'] : String(Date.now() + 60000)) : '',
+        'draft.turnId': String(scenarioTurn), 'draft.remainingMs': '0' };
+      for (const team of ['blue', 'red']) {
+        for (let index = 1; index <= 5; index++) {
+          const prefix = 'pick.' + team + '.slot' + index + '.';
+          const selecting = phase === 'pick' && team === side && index === Number(slot) && !confirm;
+          data[prefix + 'active'] = selecting ? '1' : '0';
+          if (selecting) {
+            for (const field of Object.keys(sample)) {
+              if (field.startsWith(prefix) && field !== prefix + 'active') data[field] = '';
+            }
+          }
+        }
+      }
+      scenarioData = data;
+    } else scenarioData = null;
+    if (scenarioData && wasPreviewing) R.applyData($('stage'), scenarioData);
+    else renderStage();
+    positionSelection();
+    updateStatus();
   }
 
   // ---------- Properties panel ----------
@@ -737,9 +851,12 @@
     }
 
     if (el.type === 'timer') {
-      note(box, 'Shows the ad countdown (mm:ss). The minutes are entered in Neiljan state (Ad 1 / Ad 2).');
+      choice(box, 'Countdown source', [['ad', 'Ad countdown'], ['draft', 'Draft turn']], el.timerSource || 'ad',
+        source => { el.timerSource = source; commit(); renderStage(); });
       addTextStyle(box);
     }
+    if (el.type === 'arrow' || el.type === 'progress') addField(box, 'Color', 'color', 'color');
+    if (el.type === 'progress') addField(box, 'Track color', 'backgroundColor', 'color');
 
     if (el.type === 'adLoop') {
       const a = group(box, 'grid2');
@@ -785,11 +902,31 @@
                  italic: false, uppercase: false, shadow: false, align: 'center', valign: 'middle', letterSpacing: 0 });
   }
 
-  function newTimer() {
+  function newTimer(draft = false) {
     const w = 360, h = 110;
-    addElement({ id: uid(), type: 'timer', name: 'Timer', ...spot(w, h), w, h, rotation: 0, opacity: 1,
+    addElement({ id: uid(), type: 'timer', name: draft ? 'Draft timer' : 'Timer', ...spot(w, h), w, h, rotation: 0, opacity: 1,
+                 ...(draft ? { timerSource: 'draft', trigger: { phase: 'draft' } } : {}),
                  fontFamily: 'Segoe UI', fontSize: 96, color: '#ffffff', bold: true, italic: false,
                  uppercase: false, shadow: true, align: 'center', valign: 'middle', letterSpacing: 2 });
+  }
+
+  function addDraftElement(type) {
+    const marker = type === 'rect';
+    const bar = type === 'progress';
+    const w = bar ? 400 : marker ? 145 : 100;
+    const h = bar ? 12 : marker ? 210 : 50;
+    const el = { id: uid(), type, ...spot(w, h), w, h, opacity: 1, rotation: 0, color: '#ffffff',
+      anim: { in: { preset: 'fade', ms: 180 }, out: { preset: 'fade', ms: 150 } } };
+    if (bar) Object.assign(el, { name: 'Draft time bar', backgroundColor: '#303844', trigger: { phase: 'draft' } });
+    else if (marker) {
+      Object.assign(el, { name: 'Pick highlight', fill: '#58c9ff', fillAlpha: 0.2, borderColor: '#58c9ff',
+        borderWidth: 4, trigger: { phase: 'pick', side: 'blue', slot: 1 } });
+      el.anim.loop = { preset: 'pulse', ms: 1000 };
+    } else {
+      Object.assign(el, { name: 'Ban arrow', trigger: { phase: 'ban', mirror: true, blueDirection: 'left' } });
+      el.anim.loop = { preset: 'sweep', ms: 900 };
+    }
+    addElement(el);
   }
 
   function newAdLoop() {
@@ -906,7 +1043,7 @@
 
     const keys = Object.keys(sample).filter(k => !filter || k.toLowerCase().includes(filter)).sort();
     let lastGroup = '';
-    keys.slice(0, 300).forEach(k => {
+    keys.forEach(k => {
       const g = k.split('.')[0];
       if (g !== lastGroup) {
         const h = document.createElement('div');
@@ -932,16 +1069,20 @@
     box.innerHTML = '';
 
     if (!heroes.length) {
-      box.innerHTML = '<p class="hint">There are no heroes in the Database yet. Add or import some first (main menu > Database).</p>';
+      box.innerHTML = '<p class="hint">No hero artwork is available in this design library. You can insert an image file from Tools.</p>';
       return;
     }
 
-    heroes.filter(h => !filter || h.name.toLowerCase().includes(filter)).slice(0, 200).forEach(h => {
+    const matches = heroes.filter(h => !filter || h.name.toLowerCase().includes(filter));
+    if (!matches.length) box.textContent = 'No heroes match your search.';
+    matches.forEach(h => {
       const row = document.createElement('div');
       row.className = 'hrow';
 
       if (h.icon) {
         const img = document.createElement('img');
+        img.alt = '';
+        img.loading = 'lazy';
         img.src = h.icon;
         row.appendChild(img);
       } else {
@@ -968,14 +1109,14 @@
   }
 
   function openHeroDialog() {
-    $('hero-dialog').hidden = false;
+    $('hero-dialog').showModal();
     $('hero-filter').value = '';
     renderHeroList();
     $('hero-filter').focus();
   }
 
   function closeHeroDialog() {
-    $('hero-dialog').hidden = true;
+    $('hero-dialog').close();
   }
 
   // ---------- Images and videos (uploaded files) ----------
@@ -994,10 +1135,12 @@
   async function loadAssets() {
     try {
       const response = await fetch('/api/assets', { cache: 'no-store' });
-      const list = response.ok ? await response.json() : [];
+      if (!response.ok) throw Error('Could not load media (' + response.status + ').');
+      const list = await response.json();
       const box = $('assets');
       box.innerHTML = '';
 
+      if (!list.length) box.textContent = 'No uploaded media yet.';
       list.forEach(a => {
         const wrap = document.createElement('div');
         wrap.className = 'asset';
@@ -1009,6 +1152,8 @@
           thumb.preload = 'metadata';
         } else {
           thumb = document.createElement('img');
+          thumb.loading = 'lazy';
+          thumb.alt = '';
         }
         thumb.src = a.url;
         thumb.title = a.name;
@@ -1034,7 +1179,7 @@
         wrap.appendChild(del);
         box.appendChild(wrap);
       });
-    } catch { /* the list stays empty */ }
+    } catch (err) { $('assets').textContent = 'Media unavailable. ' + err.message; }
   }
 
   async function deleteAsset(a) {
@@ -1072,6 +1217,7 @@
   }
 
   async function uploadFiles(files) {
+    let uploaded = false;
     for (const file of files) {
       if (!/\.(png|jpe?g|webp|gif|svg|webm)$/i.test(file.name)) {
         setStatus('Skipped ' + file.name + ' (use an image or a WebM video).');
@@ -1081,15 +1227,48 @@
         const response = await fetch('/api/assets?name=' + encodeURIComponent(file.name), { method: 'POST', body: file });
         if (!response.ok) throw new Error(await response.text());
         const info = await response.json();
-        await loadAssets();
+        uploaded = true;
         useAsset({ url: info.url, kind: /\.webm$/i.test(info.name) ? 'video' : 'image' });
       } catch (err) {
         setStatus('Upload failed: ' + err.message);
       }
     }
+    if (uploaded) await loadAssets();
   }
 
   // ---------- Buttons, keyboard, drag and drop ----------
+  const compact = matchMedia('(max-width: 999px)');
+  function setPanes(tools, inspector) {
+    for (const [id, toggle, visible, css] of [
+      ['left', 'toggle-tools', tools, 'no-tools'], ['right', 'toggle-inspector', inspector, 'no-inspector']
+    ]) {
+      if (!visible && $(id).contains(document.activeElement)) $(toggle).focus();
+      $(id).hidden = !visible;
+      $(toggle).setAttribute('aria-expanded', String(visible));
+      $('workspace').classList.toggle(css, !visible);
+    }
+  }
+  const adaptPanes = () => setPanes(true, !compact.matches);
+  compact.addEventListener('change', adaptPanes);
+  adaptPanes();
+  $('toggle-tools').onclick = () => {
+    const open = $('left').hidden;
+    setPanes(open, !(open && compact.matches) && !$('right').hidden);
+  };
+  $('toggle-inspector').onclick = () => {
+    const open = $('right').hidden;
+    setPanes(!(open && compact.matches) && !$('left').hidden, open);
+  };
+  for (const button of document.querySelectorAll('[data-tool]')) {
+    button.addEventListener('click', () => {
+      for (const tab of document.querySelectorAll('[data-tool]')) {
+        tab.setAttribute('aria-pressed', String(tab === button));
+        $(tab.dataset.tool).hidden = tab !== button;
+      }
+      $('left').scrollTop = 0;
+    });
+  }
+
   const panelButtons = document.querySelectorAll('.inspector-switch button');
   for (const button of panelButtons) {
     button.addEventListener('click', () => {
@@ -1103,13 +1282,23 @@
     });
   }
   $('btn-duplicate').addEventListener('click', duplicateSelected);
-  $('btn-undo').addEventListener('click', undo);
+  $('btn-undo').addEventListener('click', () => stepHistory(-1));
+  $('btn-redo').addEventListener('click', () => stepHistory(1));
   $('btn-image').addEventListener('click', () => $('file').click());
   $('file').addEventListener('change', e => { uploadFiles([...e.target.files]); e.target.value = ''; });
   $('btn-hero').addEventListener('click', openHeroDialog);
   $('btn-rect').addEventListener('click', newRect);
   $('btn-text').addEventListener('click', () => newText());
-  $('btn-timer').addEventListener('click', newTimer);
+  $('btn-timer').addEventListener('click', () => newTimer());
+  $('btn-draft-timer').addEventListener('click', () => newTimer(true));
+  $('btn-arrow').addEventListener('click', () => addDraftElement('arrow'));
+  $('btn-highlight').addEventListener('click', () => addDraftElement('rect'));
+  $('btn-progress').addEventListener('click', () => addDraftElement('progress'));
+  $('draft-elements').hidden = layer === 'event';
+  for (const id of ['draft-scenario', 'preview-side', 'preview-slot']) {
+    $(id).addEventListener('change', () => previewDraft());
+  }
+  $('preview-confirm').addEventListener('click', () => previewDraft(true));
   $('btn-ads').addEventListener('click', newAdLoop);
   $('btn-play').addEventListener('click', playAnimation);
   $('btn-cleanup').addEventListener('click', cleanupAssets);
@@ -1145,8 +1334,12 @@
 
   window.addEventListener('keydown', e => {
     if (!ready) return;
-    if (!$('hero-dialog').hidden) {
-      if (e.key === 'Escape') closeHeroDialog();
+    if ($('hero-dialog').open) {
+      return;
+    }
+    if (e.ctrlKey && !e.altKey && e.key.toLowerCase() === 's' && window.chrome?.webview) {
+      e.preventDefault();
+      if (!e.repeat) window.chrome.webview.postMessage('save');
       return;
     }
     if (previewing) return;
@@ -1154,8 +1347,8 @@
     const tag = (e.target.tagName || '').toLowerCase();
     const typing = tag === 'input' || tag === 'textarea' || tag === 'select';
 
-    if (e.ctrlKey && e.key.toLowerCase() === 'z') {
-      if (!typing) { e.preventDefault(); undo(); }
+    if (e.ctrlKey && ['z', 'y'].includes(e.key.toLowerCase())) {
+      if (!typing) { e.preventDefault(); stepHistory(e.shiftKey || e.key.toLowerCase() === 'y' ? 1 : -1); }
       return;
     }
     if (typing) return;
@@ -1180,8 +1373,13 @@
   // ---------- What the app (WPF) asks for ----------
   window.editor = {
     getDesign: () => ready ? design : null,
-    isDirty: () => dirty,
-    markClean: () => { dirty = false; updateStatus(); }
+    isDirty: () => ready && snapshot() !== savedSnapshot,
+    markClean: saved => {
+      savedSnapshot = saved;
+      dirty = snapshot() !== saved;
+      updateStatus();
+      return !dirty;
+    }
   };
 
   // ---------- Start ----------
@@ -1193,8 +1391,12 @@
         fetch('/api/dummydata', { cache: 'no-store' }),
         fetch('/api/heroes', { cache: 'no-store' })
       ]);
-      if (designResponse.ok) design = await designResponse.json();
-      else if (designResponse.status !== 404) throw new Error('Overlay request failed (' + designResponse.status + ')');
+      if (designResponse.ok) {
+        const saved = await designResponse.json();
+        if (!saved || !Array.isArray(saved.elements) || saved.elements.some(el => !el || typeof el !== 'object'))
+          throw new Error('The saved design contains invalid elements.');
+        design = saved;
+      } else if (designResponse.status !== 404) throw new Error('Overlay request failed (' + designResponse.status + ')');
       sample = sampleResponse.ok ? await sampleResponse.json() : {};
       heroes = heroResponse.ok ? await heroResponse.json() : [];
     } catch (err) {
@@ -1204,12 +1406,10 @@
       return;
     }
 
-    if (!design.canvas) design.canvas = { w: 1920, h: 1080 };
-    design.canvas.w = 1920;
-    design.canvas.h = 1080;
-    if (!Array.isArray(design.elements)) design.elements = [];
+    design.canvas = { ...design.canvas, w: 1920, h: 1080 };
 
-    history = [snapshot()];
+    savedSnapshot = snapshot();
+    history = [savedSnapshot];
     dirty = false;
 
     setupDuration();

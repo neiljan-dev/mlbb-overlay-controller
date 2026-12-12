@@ -1,9 +1,8 @@
-﻿using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MlbbOverlay.Models;
 using MlbbOverlay.Services;
 using System.Collections.ObjectModel;
-using System.DirectoryServices.ActiveDirectory;
 
 namespace MlbbOverlay.ViewModels;
 
@@ -13,6 +12,7 @@ public partial class TeamSetupViewModel : ObservableObject
     private readonly ProfileService _profiles;
     private readonly MatchStateService _match;
     private readonly DialogService _dialogs;
+    private readonly OverlayDirector _director;
 
     public ObservableCollection<TournamentProfile> Profiles { get; } = new();
     public IEnumerable<SeriesFormat> Formats { get; } = Enum.GetValues<SeriesFormat>();
@@ -25,24 +25,32 @@ public partial class TeamSetupViewModel : ObservableObject
     [ObservableProperty] private string _errorText = "";
 
     public TeamSetupViewModel(Navigator navigator, ProfileService profiles, MatchStateService match,
-                              ImageStore images, DialogService dialogs)
+                              ImageStore images, DialogService dialogs, OverlayDirector director)
     {
         _navigator = navigator;
         _profiles = profiles;
         _match = match;
         _dialogs = dialogs;
+        _director = director;
 
-        Team1 = new TeamEditorViewModel("TEAM 1   |   BLUE SIDE   |   picks first", profiles, images, dialogs);
-        Team2 = new TeamEditorViewModel("TEAM 2   |   RED SIDE", profiles, images, dialogs);
+        Team1 = new TeamEditorViewModel(match.State.BlueIsTeam1 ? "Team 1 · Blue side · First pick" : "Team 1 · Red side", profiles, images, dialogs);
+        Team2 = new TeamEditorViewModel(match.State.BlueIsTeam1 ? "Team 2 · Red side" : "Team 2 · Blue side · First pick", profiles, images, dialogs);
         Team1.SavedTeamsChanged += OnSavedTeamsChanged;
         Team2.SavedTeamsChanged += OnSavedTeamsChanged;
 
+        Team1.PropertyChanged += TeamNameChanged;
+        Team2.PropertyChanged += TeamNameChanged;
         LoadProfiles(_match.State.ProfileId);
 
         // Show what was set up earlier in this session
         Format = _match.State.Format;
         Team1.LoadSnapshot(_match.State.Team1);
         Team2.LoadSnapshot(_match.State.Team2);
+    }
+
+    private void TeamNameChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName == nameof(TeamEditorViewModel.Name)) ErrorText = "";
     }
 
     private void OnSavedTeamsChanged()
@@ -105,15 +113,22 @@ public partial class TeamSetupViewModel : ObservableObject
         }
     }
 
-    [RelayCommand]
-    private void Back()
-    {
-        // Keep what was typed, so it is still there when you come back
+    public void KeepDraft() =>
         _match.ApplyTeamSetup(SelectedProfile?.Id, Format, Team1.ToSnapshot(), Team2.ToSnapshot());
-        _navigator.Navigate<MainMenuViewModel>();
+
+    [RelayCommand]
+    private void StartRehearsal()
+    {
+        try
+        {
+            KeepDraft();
+            _director.StartRehearsal(startedFromSetup: true);
+            _navigator.Navigate<ControllerViewModel>().GameState.StartOutput();
+        }
+        catch (Exception ex) { _dialogs.Error(ex.Message); }
     }
 
-        [RelayCommand]
+    [RelayCommand]
     private void Proceed()
     {
         var team1 = Team1.ToSnapshot();
@@ -136,6 +151,6 @@ public partial class TeamSetupViewModel : ObservableObject
 
         ErrorText = "";
         _match.ApplyTeamSetup(SelectedProfile?.Id, Format, team1, team2);
-        _navigator.Navigate<ControllerViewModel>();
+        _navigator.Navigate<ControllerViewModel>().GameState.StartOutput();
     }
 }

@@ -1,4 +1,4 @@
-﻿using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MlbbOverlay.Models;
 using MlbbOverlay.Services;
@@ -14,6 +14,8 @@ public partial class HeroEditViewModel : ObservableObject
     private readonly int _id;
 
     public string WindowTitle { get; }
+    public IconFrameEditor BanFrame { get; }
+    public IconFrameEditor SplashFrame { get; }
     public IEnumerable<HeroRole> Roles { get; } = Enum.GetValues<HeroRole>();
 
     public ImageSlot Icon { get; } = new("Icon", "icon", "Small square image (used in pick/ban slots)");
@@ -29,6 +31,8 @@ public partial class HeroEditViewModel : ObservableObject
 
     public HeroEditViewModel(Hero? hero, HeroService heroes, DialogService dialogs)
     {
+        BanFrame = new() { Artwork = Icon };
+        SplashFrame = new() { Artwork = Splash };
         _heroes = heroes;
         _dialogs = dialogs;
 
@@ -43,6 +47,8 @@ public partial class HeroEditViewModel : ObservableObject
             Name = hero.Name;
             Role = hero.Role;
             Icon.LoadExisting(hero.IconFile);
+            SplashFrame.Load(hero.SplashFrame);
+            BanFrame.Load(hero.BanFrame);
             Splash.LoadExisting(hero.SplashFile);
             FullBody.LoadExisting(hero.FullBodyFile);
         }
@@ -75,7 +81,8 @@ public partial class HeroEditViewModel : ObservableObject
 
         try
         {
-            _heroes.Save(new Hero { Id = _id, Name = Name, Role = Role },
+            _heroes.Save(new Hero { Id = _id, Name = Name, Role = Role,
+                             BanFrame = BanFrame.Encode(), SplashFrame = SplashFrame.Encode() },
                          Icon.ToChange(), Splash.ToChange(), FullBody.ToChange());
             CloseRequested?.Invoke(true);
         }

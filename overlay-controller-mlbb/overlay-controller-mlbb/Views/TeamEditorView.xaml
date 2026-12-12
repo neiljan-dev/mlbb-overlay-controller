@@ -1,73 +1,43 @@
-﻿<UserControl x:Class="MlbbOverlay.Views.TeamEditorView"
-             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <Border Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource LineBrush}"
-            BorderThickness="1" CornerRadius="12" Padding="20">
+<UserControl x:Class="MlbbOverlay.Views.TeamEditorView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" Background="{DynamicResource PanelBrush}" Padding="14">
         <StackPanel>
-            <TextBlock Text="{Binding Title}" FontSize="16" FontWeight="Bold"
-                       Foreground="{StaticResource AccentBrush}"/>
-
-            <!-- Saved teams -->
-            <TextBlock Text="Saved teams in this profile" Style="{StaticResource MutedText}" Margin="0,16,0,4"/>
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
-                <ComboBox AutomationProperties.Name="Saved team" Height="34" VerticalContentAlignment="Center"
-                          ItemsSource="{Binding SavedTeams}" DisplayMemberPath="Name"
-                          SelectedItem="{Binding SelectedSavedTeam}"/>
-                <Button Grid.Column="1" Content="Save to profile" Style="{StaticResource SmallButton}"
-                        Margin="8,0,0,0" Command="{Binding SaveToProfileCommand}"/>
-                <Button Grid.Column="2" Content="Delete" Style="{StaticResource SmallButton}"
-                        Margin="8,0,0,0" Command="{Binding DeleteSavedCommand}"/>
-            </Grid>
-
-            <!-- Logo + name -->
-            <Grid Margin="0,18,0,0">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="*"/>
-                </Grid.ColumnDefinitions>
-
-                <Border Width="96" Height="96" CornerRadius="8" BorderThickness="1"
-                        Background="{StaticResource BgBrush}" BorderBrush="{StaticResource LineBrush}">
-                    <Image Margin="4" Stretch="Uniform"
-                           Source="{Binding LogoFile, Converter={StaticResource FileImage}, ConverterParameter=logo|192}"/>
-                </Border>
-
-                <StackPanel Grid.Column="1" Margin="16,0,0,0" VerticalAlignment="Center">
-                    <TextBlock Text="Team name" Style="{StaticResource MutedText}"/>
-                    <TextBox AutomationProperties.Name="Team name" Height="34" Margin="0,4,0,8" VerticalContentAlignment="Center"
-                             Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}"/>
-                    <StackPanel Orientation="Horizontal">
-                        <Button Content="Browse logo..." Style="{StaticResource SmallButton}"
-                                Command="{Binding BrowseLogoCommand}"/>
-                        <Button Content="Clear" Style="{StaticResource SmallButton}" Margin="8,0,0,0"
-                                Command="{Binding ClearLogoCommand}"/>
-                    </StackPanel>
+            <TextBlock Text="{Binding Title}" Style="{StaticResource SectionText}"/>
+            <Grid Margin="0,12,0,10">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="64"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <Button ToolTip="Choose a team logo" AutomationProperties.Name="Choose team logo" Style="{StaticResource SmallButton}" Height="60" Width="60" Padding="2" Command="{Binding BrowseLogoCommand}">
+                    <Grid><TextBlock Text="Logo…" HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <TextBlock.Style><Style TargetType="TextBlock" BasedOn="{StaticResource MutedText}"><Setter Property="Visibility" Value="Collapsed"/>
+                            <Style.Triggers><DataTrigger Binding="{Binding LogoFile}" Value="{x:Null}"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers>
+                        </Style></TextBlock.Style></TextBlock>
+                        <Image Stretch="Uniform" Source="{Binding LogoFile, Converter={StaticResource FileImage}, ConverterParameter=logo|120}"/>
+                    </Grid>
+                </Button>
+                <StackPanel Grid.Column="1" Margin="10,0,0,0">
+                    <Label Content="Team name" Target="{Binding ElementName=TeamName}" Padding="0" Margin="0,0,0,4"/>
+                    <TextBox Name="TeamName" AutomationProperties.Name="{Binding Title, StringFormat={}{0} team name}" MinHeight="34" VerticalContentAlignment="Center" Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}"/>
                 </StackPanel>
             </Grid>
-
-            <!-- Players -->
-            <TextBlock Text="Players (in-game names)" Style="{StaticResource MutedText}" Margin="0,18,0,6"/>
+            <TextBlock Text="Starting roster" Style="{StaticResource QuietLabel}" Margin="0,4,0,6"/>
             <ItemsControl ItemsSource="{Binding Players}">
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate>
-                        <Grid Margin="0,0,0,8">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="80"/>
-                                <ColumnDefinition Width="*"/>
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Text="{Binding Label}" Style="{StaticResource MutedText}"
-                                       VerticalAlignment="Center"/>
-                            <TextBox AutomationProperties.Name="{Binding Label}" Grid.Column="1" Height="32" VerticalContentAlignment="Center"
-                                     Text="{Binding Ign, UpdateSourceTrigger=PropertyChanged}"/>
-                        </Grid>
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
+                <ItemsControl.ItemTemplate><DataTemplate>
+                    <DockPanel Margin="0,0,0,5">
+                        <Label Content="{Binding Label}" Target="{Binding ElementName=IgnBox}" Width="68" Padding="0" VerticalAlignment="Center"/>
+                        <TextBox x:Name="IgnBox" MinHeight="32" VerticalContentAlignment="Center" Text="{Binding Ign, UpdateSourceTrigger=PropertyChanged}"/>
+                    </DockPanel>
+                </DataTemplate></ItemsControl.ItemTemplate>
             </ItemsControl>
+            <Expander Header="Saved teams and logo" Margin="0,8,0,0" HorizontalContentAlignment="Stretch">
+                <StackPanel Margin="4,8">
+                    <Label Content="Load saved team" Target="{Binding ElementName=SavedTeam}" Padding="0,0,0,4"/>
+                    <ComboBox Name="SavedTeam" ItemsSource="{Binding SavedTeams}" DisplayMemberPath="Name" SelectedItem="{Binding SelectedSavedTeam}"/>
+                    <WrapPanel Margin="0,6,0,0">
+                        <Button Content="Save to profile" Command="{Binding SaveToProfileCommand}" Style="{StaticResource SmallButton}"/>
+                        <Button Content="Delete team" Command="{Binding DeleteSavedCommand}" Style="{StaticResource QuietButton}" Margin="4,0,0,0"/>
+                        <Button Content="Clear logo" Command="{Binding ClearLogoCommand}" Style="{StaticResource QuietButton}"/>
+                    </WrapPanel>
+                </StackPanel>
+            </Expander>
         </StackPanel>
     </Border>
 </UserControl>

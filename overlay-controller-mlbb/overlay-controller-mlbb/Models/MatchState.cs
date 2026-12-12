@@ -1,8 +1,12 @@
-﻿using System.Text.Json.Serialization;
+using System.Text.Json.Serialization;
 
 namespace MlbbOverlay.Models;
 
 public enum SeriesFormat { BO1, BO3, BO5, BO7 }
+
+public sealed record BroadcastLogEntry(DateTimeOffset At, string Text);
+public sealed record PlayerEventCue(string Id, string Kind, int Count, int Team, int Player);
+public sealed record DraftEdit(int Team, bool IsBan, int Slot, HeroSnapshot? Before, DraftTurn? PreviousTurn, DraftTurn? ResultingTurn);
 
 public enum GameState { DraftPick, Ingame, Postgame, Neiljan }
 
@@ -21,6 +25,9 @@ public class HeroSnapshot
     public string Name { get; set; } = "";
     public string Role { get; set; } = "";
     public string? IconFile { get; set; }
+    public string? PickFrame { get; set; }
+    public string? SplashFrame { get; set; }
+    public string? BanFrame { get; set; }
     public string? SplashFile { get; set; }
     public string? FullBodyFile { get; set; }
 
@@ -30,6 +37,9 @@ public class HeroSnapshot
         Name = hero.Name,
         Role = hero.Role.ToString(),
         IconFile = hero.IconFile,
+        PickFrame = hero.PickFrame,
+        SplashFrame = hero.SplashFrame,
+        BanFrame = hero.BanFrame,
         SplashFile = hero.SplashFile,
         FullBodyFile = hero.FullBodyFile
     };
@@ -39,6 +49,11 @@ public class HeroSnapshot
 public class DraftState
 {
     public const int MaxBans = 6;
+
+    public DraftTurn Turn { get; set; } = new();
+    public DraftEdit? LastEdit { get; set; }
+    public bool AutoAdvance { get; set; }
+    public int TurnSeconds { get; set; } = 60;
 
     public int BansPerTeam { get; set; } = 3;
 
@@ -65,11 +80,16 @@ public class DraftState
         Bans1 = Pad(Bans1, MaxBans);
         Bans2 = Pad(Bans2, MaxBans);
         BansPerTeam = Math.Clamp(BansPerTeam, 0, MaxBans);
+        Turn ??= new DraftTurn();
+        Turn.Normalize(BansPerTeam);
+        TurnSeconds = Math.Clamp(TurnSeconds, 1, 3600);
     }
 
     /// <summary>Empties every pick and ban but keeps the lists themselves (the screens point at them).</summary>
     public void ClearHeroes()
     {
+        Turn = new();
+        LastEdit = null;
         foreach (var list in new[] { Picks1, Picks2, Bans1, Bans2 })
             for (var i = 0; i < list.Count; i++) list[i] = null;
     }
@@ -87,6 +107,10 @@ public class MatchState
     public bool BlueIsTeam1 { get; set; } = true;
 
     public DraftState Draft { get; set; } = new();
+    public PlayerEventCue? LastPlayerEvent { get; set; }
+    public List<BroadcastLogEntry> BroadcastLog { get; set; } = new();
+    public BracketFixture? Fixture { get; set; }
+    public string? NextFixture { get; set; }
 
     public GameState CurrentState { get; set; } = GameState.DraftPick;
 
@@ -132,6 +156,9 @@ public class MatchState
     public bool HasTeams() =>
         !string.IsNullOrWhiteSpace(Team1.Name) || !string.IsNullOrWhiteSpace(Team2.Name);
 
+    public bool HasRosterDraft() => HasTeams() || Team1.Players.Any(p => !string.IsNullOrWhiteSpace(p)) ||
+        Team2.Players.Any(p => !string.IsNullOrWhiteSpace(p)) || Team1.LogoFile != null || Team2.LogoFile != null;
+
     public string Summary() =>
         $"{(string.IsNullOrWhiteSpace(Team1.Name) ? "Team 1" : Team1.Name)}  vs  " +
         $"{(string.IsNullOrWhiteSpace(Team2.Name) ? "Team 2" : Team2.Name)}\n" +
@@ -143,14 +170,18 @@ public class MatchState
         Team1 ??= new TeamSnapshot();
         Team2 ??= new TeamSnapshot();
         Draft ??= new DraftState();
+        BroadcastLog ??= new();
 
         foreach (var team in new[] { Team1, Team2 })
         {
             team.Name ??= "";
             team.Players ??= new List<string>();
+            for (var i = 0; i < team.Players.Count; i++) team.Players[i] ??= "";
             while (team.Players.Count < 5) team.Players.Add("");
         }
 
+        if (!Enum.IsDefined(Format)) Format = SeriesFormat.BO3;
+        if (!Enum.IsDefined(CurrentState)) CurrentState = GameState.DraftPick;
         Draft.Normalize();
         GameNumber = Math.Max(1, GameNumber);
     }

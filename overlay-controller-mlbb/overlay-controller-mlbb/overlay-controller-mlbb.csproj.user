@@ -35,16 +35,10 @@
     <Compile Update="Views\InputWindow.xaml.cs">
       <SubType>Code</SubType>
     </Compile>
-    <Compile Update="Views\MainMenuView.xaml.cs">
-      <SubType>Code</SubType>
-    </Compile>
     <Compile Update="Views\NumberInputWindow.xaml.cs">
       <SubType>Code</SubType>
     </Compile>
     <Compile Update="Views\OverlayTesterView.xaml.cs">
-      <SubType>Code</SubType>
-    </Compile>
-    <Compile Update="Views\PlaceholderView.xaml.cs">
       <SubType>Code</SubType>
     </Compile>
     <Compile Update="Views\PlayerChoiceWindow.xaml.cs">

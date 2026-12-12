@@ -11,12 +11,12 @@
 using System;
 using System.Reflection;
 
-[assembly: System.Reflection.AssemblyCompanyAttribute("Controller")]
+[assembly: System.Reflection.AssemblyCompanyAttribute("MLBB.Admin")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+863286598db8736609e4bd3a98fbf90039963087")]
-[assembly: System.Reflection.AssemblyProductAttribute("Controller")]
-[assembly: System.Reflection.AssemblyTitleAttribute("Controller")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+3619bd13fe67c42066d0f1d95d8da01160a7e74f")]
+[assembly: System.Reflection.AssemblyProductAttribute("MLBB.Admin")]
+[assembly: System.Reflection.AssemblyTitleAttribute("MLBB.Admin")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]
 [assembly: System.Runtime.Versioning.TargetPlatformAttribute("Windows7.0")]
 [assembly: System.Runtime.Versioning.SupportedOSPlatformAttribute("Windows7.0")]

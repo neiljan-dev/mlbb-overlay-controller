@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Score / Bracket</title><link rel="stylesheet" href="tournament.css"></head><body>
+<header><div><h1>Elimination bracket</h1><p id="summary">Enter your teams to draw the bracket.</p></div><button id="new" hidden>New bracket</button></header>
+<section id="board" hidden tabindex="0" aria-label="Elimination bracket, scroll to explore"><div id="rounds"></div></section>
+<form id="setup"><h2>Create bracket</h2><label>Teams in seed order<textarea id="teams" rows="7" placeholder="One team per line, highest seed first" required></textarea></label>
+<p>Byes go to the highest seeds when needed.</p><button class="primary">Create bracket</button> <button type="button" id="cancel" hidden>Cancel</button></form>
+<p id="error" role="alert"></p>
+<dialog id="rename"><form id="rename-form"><h2>Rename team</h2><label>Team name<input id="team-name" required></label><p id="name-error" role="alert"></p><button class="primary">Save name</button> <button type="button" id="close">Cancel</button></form></dialog>
+<script src="format.js"></script><script src="tournament.js"></script></body></html>

@@ -5,5 +5,5 @@ public interface IEditorBridge
 {
     Task<string?> GetDesignJsonAsync();
     Task<bool> IsDirtyAsync();
-    Task MarkCleanAsync();
+    Task<bool> MarkCleanAsync(string savedJson);
 }

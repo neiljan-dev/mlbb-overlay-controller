@@ -1,4 +1,4 @@
-﻿using System.Windows;
+using System.Windows;
 
 namespace MlbbOverlay.Views;
 
@@ -39,6 +39,7 @@ public partial class NumberInputWindow : Window
         if (!int.TryParse(Box1.Text.Trim(), out var first) || first < _min)
         {
             ErrorText.Text = message;
+            Box1.Focus(); Box1.SelectAll();
             return;
         }
 
@@ -47,6 +48,7 @@ public partial class NumberInputWindow : Window
             (!int.TryParse(Box2.Text.Trim(), out second) || second < _min))
         {
             ErrorText.Text = message;
+            Box2.Focus(); Box2.SelectAll();
             return;
         }
 

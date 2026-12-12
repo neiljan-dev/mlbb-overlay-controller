@@ -4,8 +4,13 @@ namespace MlbbOverlay.Services;
 
 public static class AppPaths
 {
+#if CLIENT
+    private const string DataFolder = "MlbbOverlayClient";
+#else
+    private const string DataFolder = "MlbbOverlay";
+#endif
     public static string Root { get; } =
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "MlbbOverlay");
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), DataFolder);
 
     public static string Database => Path.Combine(Root, "app.db");
     public static string HeroImages => Path.Combine(Root, "images", "heroes");

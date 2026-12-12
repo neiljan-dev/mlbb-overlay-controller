@@ -1,0 +1,48 @@
+<Window x:Class="MlbbOverlay.Views.AboutWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="About MLBB Controller Overlay" Width="620" Height="620" MinWidth="340" MinHeight="280"
+        MaxHeight="{Binding Source={x:Static SystemParameters.WorkArea}, Path=Height}"
+        WindowStartupLocation="CenterOwner" UseLayoutRounding="True"
+        Background="{DynamicResource BgBrush}" Foreground="{DynamicResource TextBrush}">
+    <DockPanel Margin="20">
+        <StackPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+            <TextBlock Text="Frequently asked questions" Style="{StaticResource TitleText}" TextWrapping="Wrap"/>
+            <TextBlock x:Name="EditionLabel" Style="{StaticResource MutedText}" Margin="0,4,0,0"/>
+        </StackPanel>
+        <Button DockPanel.Dock="Bottom" Content="Close" IsCancel="True" HorizontalAlignment="Right"
+                Style="{StaticResource SmallButton}" Margin="0,12,0,0"/>
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+            <ItemsControl x:Name="Topics">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <StackPanel Margin="0,4,8,14">
+                            <TextBlock Text="{Binding Title}" Style="{StaticResource SectionText}" Margin="0,0,0,5"
+                                       AutomationProperties.HeadingLevel="Level2"/>
+                            <ItemsControl ItemsSource="{Binding Questions}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1">
+                                            <Expander Header="{Binding Question}" AutomationProperties.Name="{Binding Question}"
+                                                      HorizontalContentAlignment="Stretch" Padding="2,6"
+                                                      Foreground="{DynamicResource TextBrush}">
+                                                <Expander.HeaderTemplate>
+                                                    <DataTemplate>
+                                                        <TextBlock Text="{Binding}" FontWeight="SemiBold" TextWrapping="Wrap"
+                                                                   Foreground="{DynamicResource TextBrush}"/>
+                                                    </DataTemplate>
+                                                </Expander.HeaderTemplate>
+                                                <TextBlock Text="{Binding Answer}" TextWrapping="Wrap" Margin="24,2,8,8"
+                                                           Foreground="{DynamicResource TextBrush}"/>
+                                            </Expander>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </ScrollViewer>
+    </DockPanel>
+</Window>

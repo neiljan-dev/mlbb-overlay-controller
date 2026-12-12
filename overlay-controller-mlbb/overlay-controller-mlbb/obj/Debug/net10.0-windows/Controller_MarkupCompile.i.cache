@@ -12,7 +12,7 @@ TRACE;DEBUG;NET;NET10_0;NETCOREAPP;WINDOWS;WINDOWS7_0;NET5_0_OR_GREATER;NET6_0_O
 C:\Users\neilb\OneDrive\Documents\_Project\MLBB\mlbb-overlay-controller\overlay-controller-mlbb\overlay-controller-mlbb\App.xaml
 23-366020730
 3-867535828
-96-624379291
+100-1362745225
 3621020918571
 MainWindow.xaml;Themes\Dark.xaml;Views\BracketView.xaml;Views\ConnectionWindow.xaml;Views\ControllerSettingsWindow.xaml;Views\ControllerView.xaml;Views\DatabaseView.xaml;Views\DesignListView.xaml;Views\EditorView.xaml;Views\GameStateView.xaml;Views\HeroEditWindow.xaml;Views\HeroPickerWindow.xaml;Views\HeroSelectionView.xaml;Views\InputWindow.xaml;Views\MainMenuView.xaml;Views\NumberInputWindow.xaml;Views\OverlayTesterView.xaml;Views\PlaceholderView.xaml;Views\PlayerChoiceWindow.xaml;Views\TeamChoiceWindow.xaml;Views\TeamDraftView.xaml;Views\TeamEditorView.xaml;Views\TeamSetupView.xaml;
 

@@ -1,0 +1,58 @@
+:root {color-scheme:dark;font:15px/1.45 "Segoe UI",sans-serif;background:#15191c;color:#edf2fa}
+* {box-sizing:border-box} body {margin:0;padding:16px 24px;display:flex;flex-direction:column;height:100vh}
+[hidden] {display:none!important} h1,h2,p {margin:0 0 8px} h1 {font-size:29px;font-weight:600;line-height:1.2} h2 {font-size:17px}
+header {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px;margin-bottom:12px}
+p {color:#b3bfbe} #setup,dialog {background:#1d2327;border:1px solid #48565a;border-radius:4px;padding:20px}
+#setup {width:min(640px,100%);align-self:flex-start} label {display:grid;gap:6px;font-weight:600}
+textarea,input,button,select {font:inherit;border-radius:4px;border:1px solid #53667e;padding:7px 11px}
+textarea,input {background:#15191c;color:inherit} textarea {resize:vertical;width:100%} #setup p {margin:10px 0}
+button {background:#2b3337;color:#eef4fc;cursor:pointer} button:hover {border-color:#8fe1c0}
+:focus-visible {outline:2px solid #8fe1c0;outline-offset:2px}
+.primary {background:#8fe1c0;color:#102b20;font-weight:600}
+#board {flex:1;min-height:120px;overflow:auto;border:1px solid #384448;border-radius:4px;background:#191e21}
+#rounds {display:flex;width:max-content;min-width:100%;padding:0 24px 16px;--gap:44px;gap:var(--gap)}
+.round {width:228px;flex:none}
+.round h2 {position:sticky;top:0;z-index:2;padding:12px 0;background:#191e21;border-bottom:1px solid #384448;margin:0;color:#b7c7dc}
+.slot {position:relative;display:flex;align-items:center;height:var(--step)}
+.slot.feed::after {content:"";position:absolute;left:100%;width:calc(var(--gap)/2);height:50%;border-right:2px solid #55708c;pointer-events:none}
+.slot.upper::after {top:50%;border-top:2px solid #55708c}
+.slot.lower::after {bottom:50%;border-bottom:2px solid #55708c}
+.round + .round .slot::before {content:"";position:absolute;right:100%;width:calc(var(--gap)/2);border-top:2px solid #55708c;top:50%}
+.round.final .slot::after {content:"";position:absolute;left:100%;width:var(--gap);border-top:2px solid #55708c;top:50%}
+.card {background:#272e32;border:1px solid #536168;border-radius:4px;width:100%;position:relative}
+.team {display:grid;grid-template-columns:25px 1fr 42px;align-items:center;padding:3px 6px;min-height:36px;gap:3px}
+.team + .team {border-top:1px solid #3b4c60} .seed {font-size:12px;color:#adc0d6;text-align:center}
+.name {background:transparent;color:inherit;text-align:left;border:1px solid transparent;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:2px 3px}
+.winner .name {color:#99e6c5;font-weight:700}.pending {color:#a8b6c7}
+.score {width:100%;padding:3px 1px;text-align:center;appearance:textfield}.score::-webkit-inner-spin-button {appearance:none}
+.save {position:absolute;top:100%;right:0;z-index:1;padding:2px 10px;font-size:13px}
+.champion {padding:12px;color:#99e6c5;font-weight:700;overflow-wrap:anywhere}
+#error,#name-error {color:#ffb2b2} #error:empty {display:none} dialog {width:min(400px,95vw);color:inherit} dialog p {margin:8px 0} dialog::backdrop {background:#050a12b8}
+
+@media (prefers-reduced-motion: no-preference) {
+  button { transition: border-color 120ms, background-color 120ms, transform 80ms ease-out; }
+  button:enabled:active { transform: translateY(1px); }
+  dialog[open] { animation: open-dialog 150ms ease-out; }
+  .just-saved { animation: confirm-score 550ms ease-out; }
+  @keyframes open-dialog {
+    from { opacity: .65; transform: translateY(3px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes confirm-score {
+    from { border-color: #99e6c5; box-shadow: 0 0 0 2px rgb(153 230 197 / 28%); }
+    to { border-color: #536168; box-shadow: 0 0 0 2px transparent; }
+  }
+}
+
+.controls,.actions {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.controls label {display:flex;align-items:center;color:#b3bfbe;font-size:13px}
+select {background:#272e32;color:inherit}
+#setup {margin-top:8px;max-height:100%;overflow:auto}
+#setup h2 {font-size:21px;font-weight:600;margin-bottom:14px}
+#setup p {font-size:14px;margin:2px 0 8px}
+#teams {display:block;min-height:76px;max-height:40vh}
+.actions {justify-content:flex-end;margin-top:12px} #seed-count {margin-right:auto;color:#b3bfbe}
+footer {font-size:13px;color:#b3bfbe;margin-top:8px}
+footer:empty {display:none}
+.winner .name::before {content:"✓ ";color:#8fe1c0}
+@media (forced-colors:active) { .winner .name {border:1px solid Highlight} :focus-visible {outline:2px solid Highlight} }

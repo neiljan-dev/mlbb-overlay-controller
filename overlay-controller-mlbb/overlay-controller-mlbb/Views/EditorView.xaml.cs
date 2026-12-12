@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
@@ -33,11 +33,29 @@ public partial class EditorView : UserControl, IEditorBridge
                 UserDataFolder = Path.Combine(AppPaths.Root, "webview2")
             };
             await Browser.EnsureCoreWebView2Async();
+            if (!IsLoaded) return;
+            Browser.CoreWebView2.WebMessageReceived += (_, args) =>
+            {
+                if (Uri.TryCreate(args.Source, UriKind.Absolute, out var source) && source == new Uri(viewModel.EditorUrl)
+                    && args.WebMessageAsJson == "\"save\""
+                    && viewModel.SaveCommand.CanExecute(null))
+                    viewModel.SaveCommand.Execute(null);
+            };
+            Browser.NavigationCompleted += (_, result) =>
+            {
+                if (!IsLoaded) return;
+                if (result.IsSuccess)
+                {
+                    Browser.Visibility = Visibility.Visible;
+                    Loading.Visibility = Visibility.Collapsed;
+                }
+                else Loading.Text = $"Could not open the editor ({result.WebErrorStatus}). Check Connections and reopen this design.";
+            };
             Browser.CoreWebView2.Navigate(viewModel.EditorUrl);
         }
         catch (Exception ex)
         {
-            viewModel.Message = "The editor could not start: " + ex.Message + " (is the WebView2 Runtime installed?)";
+            Loading.Text = "The editor could not start: " + ex.Message + " (is the WebView2 Runtime installed?)";
         }
     }
 
@@ -67,9 +85,11 @@ public partial class EditorView : UserControl, IEditorBridge
         return raw == "true";
     }
 
-    public async Task MarkCleanAsync()
+    public async Task<bool> MarkCleanAsync(string savedJson)
     {
-        if (Browser.CoreWebView2 == null) return;
-        await Browser.CoreWebView2.ExecuteScriptAsync("window.editor && window.editor.markClean()");
+        if (Browser.CoreWebView2 == null) return false;
+        var result = await Browser.CoreWebView2.ExecuteScriptAsync(
+            $"window.editor?.markClean({JsonSerializer.Serialize(savedJson)})");
+        return result == "true";
     }
 }

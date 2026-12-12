@@ -1,4 +1,4 @@
-﻿using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MlbbOverlay.Models;
 
@@ -22,14 +22,24 @@ public partial class DraftSlotViewModel : ObservableObject
     {
         get
         {
-            var file = Picked?.IconFile;
+            var file = IsBan ? Picked?.IconFile : Picked?.SplashFile;
             return string.IsNullOrEmpty(file) ? null : file;
         }
     }
 
     public string AccessibleName => $"{(IsBan ? "Ban" : "Pick")} {Index + 1} {Ign}, {Picked?.Name ?? "empty"}";
 
+    public string Symbol => string.IsNullOrEmpty(HeroName) ? "+" : HeroName[..1].ToUpperInvariant();
     public string HeroName => Picked?.Name ?? "";
+    public IconFrameEditor Frame
+    {
+        get
+        {
+            var frame = new IconFrameEditor();
+            frame.Load(IsBan ? Picked?.BanFrame : Picked?.SplashFrame);
+            return frame;
+        }
+    }
 
     public DraftSlotViewModel(List<HeroSnapshot?> store, int index, bool isBan, string ign,
                               Action<DraftSlotViewModel> pick, Action<DraftSlotViewModel> clear)
@@ -46,7 +56,9 @@ public partial class DraftSlotViewModel : ObservableObject
     partial void OnPickedChanged(HeroSnapshot? value)
     {
         OnPropertyChanged(nameof(IconFile));
+        OnPropertyChanged(nameof(Frame));
         OnPropertyChanged(nameof(HeroName));
+        OnPropertyChanged(nameof(Symbol));
         OnPropertyChanged(nameof(AccessibleName));
     }
 

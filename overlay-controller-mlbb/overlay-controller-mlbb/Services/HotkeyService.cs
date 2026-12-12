@@ -26,6 +26,7 @@ public partial class HotkeyService : ObservableObject
             new("panic", "General", "Hide all overlays (panic)", "Escape"),
             new("undo", "General", "Cancel last overlay", "Ctrl+Z"),
             new("restore", "General", "Restore the hidden overlay", "Ctrl+R"),
+            new("take", "General", "Take staged graphic", "Ctrl+Enter"),
 
             new("state.draft", "State", "Switch to Draft Pick", "F1"),
             new("state.ingame", "State", "Switch to Ingame", "F2"),
@@ -88,6 +89,15 @@ public partial class HotkeyService : ObservableObject
         _actions = actions;
 
         LoadBindings();
+        _navigator.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(Navigator.CurrentViewModel) && _navigator.CurrentViewModel is not ControllerViewModel)
+            {
+                _handlers.Clear();
+                Disarm();
+                _hintTimer.Stop();
+            }
+        };
 
         _armTimer.Tick += (_, _) =>
         {
@@ -124,18 +134,19 @@ public partial class HotkeyService : ObservableObject
     public HotkeyGesture? GetBinding(string actionId) =>
         _bindings.TryGetValue(actionId, out var gesture) ? gesture : null;
 
-    public void SetBinding(string actionId, HotkeyGesture? gesture)
+    public bool TrySetBinding(string actionId, HotkeyGesture? gesture, out string error)
     {
+        var keys = new Dictionary<string, string>(_settings.Current.Hotkeys) { [actionId] = gesture?.ToString() ?? "" };
+        if (!_settings.TrySave(_settings.Current with { Hotkeys = keys }, out error)) return false;
         _bindings[actionId] = gesture;
-        _settings.Current.Hotkeys[actionId] = gesture?.ToString() ?? "";
-        _settings.Save();
+        return true;
     }
 
-    public void ResetAll()
+    public bool TryResetAll(out string error)
     {
-        _settings.Current.Hotkeys.Clear();
-        _settings.Save();
+        if (!_settings.TrySave(_settings.Current with { Hotkeys = new() }, out error)) return false;
         LoadBindings();
+        return true;
     }
 
     /// <summary>The id of the action using this key combination, or null.</summary>
@@ -268,7 +279,7 @@ public partial class HotkeyService : ObservableObject
 
     private bool HandleKillCount(HotkeyGesture gesture)
     {
-        if (_armed != Armed.Kill || gesture.Modifiers != ModifierKeys.None) return false;
+        if (_match.State.CurrentState != GameState.Ingame || _armed != Armed.Kill || gesture.Modifiers != ModifierKeys.None) return false;
 
         var count = KillCountOf(gesture.Key);
         if (count == 0) return false;

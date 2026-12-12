@@ -1,5 +1,3 @@
-﻿using System.Collections.ObjectModel;
-using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MlbbOverlay.Models;
 using MlbbOverlay.Services;
@@ -7,30 +5,21 @@ using MlbbOverlay.Services;
 namespace MlbbOverlay.ViewModels;
 
 /// <summary>The "choose a hero" window with a search bar. Reused in Hero Selection (Milestone 5).</summary>
-public partial class HeroPickerViewModel : ObservableObject
+public partial class HeroPickerViewModel : HeroListViewModel
 {
-    private readonly HeroService _heroes;
-
-    public ObservableCollection<Hero> Heroes { get; } = new();
     public Hero? Result { get; private set; }
-
-    [ObservableProperty] private string _searchText = "";
 
     public event Action<bool>? CloseRequested;
 
-    public HeroPickerViewModel(HeroService heroes)
+    private readonly HashSet<int>? _used;
+    public HeroPickerViewModel(HeroService heroes, IEnumerable<int>? used = null) : base(heroes)
     {
-        _heroes = heroes;
-        Load();
+        _used = used?.ToHashSet();
+        Filter();
     }
 
-    partial void OnSearchTextChanged(string value) => Load();
-
-    private void Load()
-    {
-        Heroes.Clear();
-        foreach (var hero in _heroes.GetAll(SearchText)) Heroes.Add(hero);
-    }
+    protected override bool IsAvailable(Hero hero) => _used?.Contains(hero.Id) != true;
+    public override string EmptyText => _used?.Count > 0 ? "No available heroes match. Picked and banned heroes are excluded." : base.EmptyText;
 
     [RelayCommand]
     private void Pick(Hero? hero)

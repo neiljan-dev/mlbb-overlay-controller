@@ -1,0 +1,55 @@
+<UserControl x:Class="MlbbOverlay.Views.PackLibraryView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <DockPanel xmlns:views="clr-namespace:MlbbOverlay.Views" Margin="24,18">
+        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,18">
+            <Button DockPanel.Dock="Right" Content="_Import signed pack…" Style="{StaticResource AccentButton}" Command="{Binding ImportPackCommand}"
+                    IsEnabled="{Binding DataContext.CanSwitch, RelativeSource={RelativeSource AncestorType=Window}}" Visibility="{Binding HasDesigns, Converter={StaticResource BoolToVis}}"/>
+            <TextBlock Text="Overlay packs" Style="{StaticResource TitleText}"/>
+        </DockPanel>
+        <TextBlock DockPanel.Dock="Bottom" Text="{Binding Feedback}" Style="{StaticResource InlineFeedback}"/>
+        <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0" Visibility="{Binding IsBusy, Converter={StaticResource BoolToVis}}">
+            <TextBlock Text="{Binding OperationText}" AutomationProperties.LiveSetting="Polite"/>
+            <ProgressBar Height="3" IsIndeterminate="{Binding IsBusy}" Margin="0,4,0,0"/>
+        </StackPanel>
+        <Grid Style="{StaticResource BusyContent}">
+            <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1">
+                <Border.Style><Style TargetType="Border"><Style.Triggers><DataTrigger Binding="{Binding HasDesigns}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></Border.Style>
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="400" Margin="24">
+                    <TextBlock Text="&#xE8B7;" FontFamily="Segoe MDL2 Assets" FontSize="32" Foreground="{DynamicResource AccentBrush}" Margin="0,0,0,14"/>
+                    <TextBlock Text="Install your first overlay pack" Style="{StaticResource SectionText}" FontSize="23"/>
+                    <TextBlock Text="Choose or drop the signed .mlbbpack your designer sent you. Its overlays will be available in your match controls." Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,6,0,16"/>
+                    <Button Content="_Import signed pack…" Command="{Binding ImportPackCommand}" Style="{StaticResource AccentButton}" HorizontalAlignment="Left"/>
+                </StackPanel>
+            </Border>
+            <DockPanel Visibility="{Binding HasDesigns, Converter={StaticResource BoolToVis}}">
+                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+                    <Button DockPanel.Dock="Right" Content="Set up match" Command="{Binding OpenControllerCommand}" Style="{StaticResource SmallButton}"/>
+                    <Label Content="_Find design" Target="{Binding ElementName=FindDesign}" Padding="0" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                    <TextBox Name="FindDesign" MinWidth="180" Width="230" Height="34" VerticalContentAlignment="Center" HorizontalAlignment="Left" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"/>
+                </DockPanel>
+                <TextBlock DockPanel.Dock="Bottom" Text="{Binding CountText}" Style="{StaticResource MutedText}" Margin="0,7,0,0"/>
+                <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="14"/><ColumnDefinition Width="0.56*" MinWidth="212" MaxWidth="400"/></Grid.ColumnDefinitions>
+                    <Border Grid.Column="2" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1,0,0,0">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="14">
+                            <views:OverlayPreview OverlayKey="{Binding Selected.Key}" Margin="0,0,0,14"/>
+                            <TextBlock Text="{Binding Selected.DisplayName}" Style="{StaticResource SectionText}" TextWrapping="Wrap"/>
+                            <TextBlock Text="{Binding Selected.Playback}" Style="{StaticResource MutedText}" Margin="0,5"/>
+                            <TextBlock Text="{Binding Selected.InstalledText}" Style="{StaticResource MutedText}"/>
+                        </StackPanel></ScrollViewer>
+                    </Border>
+                    <ListBox SelectedItem="{Binding Selected}" ItemsSource="{Binding Installed}" ItemContainerStyle="{StaticResource CollectionRow}" Background="{DynamicResource PanelBrush}"
+                             BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" Padding="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Installed designs">
+                        <ListBox.ItemTemplate><DataTemplate>
+                            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="100"/></Grid.ColumnDefinitions>
+                                <StackPanel><TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/><TextBlock Text="{Binding Key}" Style="{StaticResource MutedText}" FontSize="12"/></StackPanel>
+                                <TextBlock Grid.Column="1" Text="{Binding Playback}" VerticalAlignment="Center" Style="{StaticResource MutedText}"/>
+                            </Grid>
+                        </DataTemplate></ListBox.ItemTemplate>
+                    </ListBox>
+                    <TextBlock Text="No designs match your search." HorizontalAlignment="Center" VerticalAlignment="Center" Style="{StaticResource MutedText}" Visibility="{Binding Installed.IsEmpty, Converter={StaticResource BoolToVis}}"/>
+                </Grid>
+            </DockPanel>
+        </Grid>
+    </DockPanel>
+</UserControl>

@@ -1,113 +1,70 @@
-﻿<UserControl x:Class="MlbbOverlay.Views.DatabaseView"
-             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <UserControl.Resources>
-        <Style x:Key="CellText" TargetType="TextBlock">
-            <Setter Property="VerticalAlignment" Value="Center"/>
-            <Setter Property="Margin" Value="8,0"/>
-        </Style>
-    </UserControl.Resources>
-
-    <Grid Margin="32,24">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="*"/>
-            <RowDefinition Height="Auto"/>
-        </Grid.RowDefinitions>
-
-        <!-- Top bar -->
-        <StackPanel Grid.Row="0" Orientation="Horizontal">
-            <Button Content="Home" Command="{Binding BackCommand}" Style="{StaticResource SmallButton}"/>
-            <TextBlock Text="Database" Style="{StaticResource TitleText}"
-                       Margin="20,0,0,0" VerticalAlignment="Center"/>
-        </StackPanel>
-
-        <!-- Toolbar -->
-        <Grid Grid.Row="1" Margin="0,20,0,12">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="Auto"/>
-            </Grid.ColumnDefinitions>
-
-            <DockPanel Margin="0,0,12,0">
-                <TextBlock Text="Search" Style="{StaticResource MutedText}"
-                           VerticalAlignment="Center" Margin="0,0,10,0"/>
-                <TextBox AutomationProperties.Name="Search heroes" MaxWidth="360" Height="34" VerticalContentAlignment="Center"
-                         Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"/>
-            </DockPanel>
-
-            <StackPanel Grid.Column="1" Orientation="Horizontal">
-                <Button Content="Test picker" Command="{Binding TestPickerCommand}"
-                        Style="{StaticResource SmallButton}"/>
-                <Button Content="Import folder..." Command="{Binding ImportFolderCommand}"
-                        Style="{StaticResource SmallButton}" Margin="8,0,0,0"/>
-                <Button Content="+ Add hero" Command="{Binding AddHeroCommand}"
-                        Style="{StaticResource AccentButton}" Margin="8,0,0,0"/>
+<UserControl x:Class="MlbbOverlay.Views.DatabaseView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:local="clr-namespace:MlbbOverlay.Views" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid>
+    <DockPanel Margin="24,16">
+        <DockPanel.Style>
+            <Style TargetType="DockPanel">
+                <Style.Triggers>
+                    <DataTrigger Binding="{Binding IsEditing}" Value="True">
+                        <Setter Property="Visibility" Value="Collapsed"/>
+                    </DataTrigger>
+                </Style.Triggers>
+            </Style>
+        </DockPanel.Style>
+        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" IsEnabled="{Binding DataContext.CanSwitch, RelativeSource={RelativeSource AncestorType=Window}}">
+                <Button Content="Preview picker" Command="{Binding TestPickerCommand}" Style="{StaticResource QuietButton}"/>
+                <Button Content="Import artwork…" Command="{Binding ImportFolderCommand}" Style="{StaticResource SmallButton}" Margin="6,0"/>
+                <Button Content="_Add hero" Command="{Binding AddHeroCommand}" Style="{StaticResource AccentButton}"/>
             </StackPanel>
+            <TextBlock Text="Hero library" Style="{StaticResource TitleText}"/>
+        </DockPanel>
+        <StackPanel DockPanel.Dock="Bottom" Visibility="{Binding IsBusy, Converter={StaticResource BoolToVis}}">
+            <TextBlock Text="Importing hero artwork…" AutomationProperties.LiveSetting="Polite"/>
+            <ProgressBar Height="3" IsIndeterminate="{Binding IsBusy}"/>
+        </StackPanel>
+        <Grid Style="{StaticResource BusyContent}">
+            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+            <DockPanel Margin="0,0,0,10">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                    <Button Content="Edit hero" Command="{Binding EditHeroCommand}" CommandParameter="{Binding SelectedHero}" Style="{StaticResource SmallButton}"/>
+                    <Button Content="Delete" Command="{Binding DeleteHeroCommand}" CommandParameter="{Binding SelectedHero}" Style="{StaticResource QuietButton}" Margin="4,0,0,0"/>
+                </StackPanel>
+                <Label Content="_Find hero" Target="{Binding ElementName=HeroSearch}" Padding="0" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                <TextBox x:Name="HeroSearch" Width="220" HorizontalAlignment="Left" MinHeight="34" VerticalContentAlignment="Center" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"/>
+            </DockPanel>
+            <DataGrid x:Name="HeroTable" Grid.Row="1" ItemsSource="{Binding Heroes}" SelectedItem="{Binding SelectedHero}" AutomationProperties.Name="Hero library"
+                      AutoGenerateColumns="False" CanUserAddRows="False" CanUserResizeRows="False" CanUserReorderColumns="False"
+                      IsReadOnly="True" HeadersVisibility="Column" SelectionMode="Single" RowHeight="45"
+                      GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="{DynamicResource LineBrush}"
+                      Background="{DynamicResource PanelBrush}" RowBackground="{DynamicResource PanelBrush}" Foreground="{DynamicResource TextBrush}"
+                      BorderBrush="{DynamicResource LineBrush}" MouseDoubleClick="EditRow">
+                <DataGrid.InputBindings><KeyBinding Key="Enter" Command="{Binding EditHeroCommand}" CommandParameter="{Binding SelectedHero}"/></DataGrid.InputBindings>
+                <DataGrid.Resources>
+                    <Style TargetType="DataGridColumnHeader"><Setter Property="Background" Value="{DynamicResource PanelBrush}"/><Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}"/><Setter Property="Padding" Value="10,7"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
+                    <Style TargetType="DataGridCell"><Setter Property="VerticalContentAlignment" Value="Center"/><Style.Triggers><Trigger Property="IsSelected" Value="True"><Setter Property="Foreground" Value="{DynamicResource TextBrush}"/><Setter Property="Background" Value="{DynamicResource SelectionBrush}"/></Trigger></Style.Triggers></Style>
+                    <Style x:Key="Cell" TargetType="TextBlock"><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="Margin" Value="10,0"/><Setter Property="TextTrimming" Value="CharacterEllipsis"/></Style>
+                </DataGrid.Resources>
+                <DataGrid.Columns>
+                    <DataGridTemplateColumn Width="46" Header=""><DataGridTemplateColumn.CellTemplate><DataTemplate>
+                        <Image Width="32" Height="32" Stretch="Uniform" Source="{Binding IconFile, Converter={StaticResource FileImage}, ConverterParameter=hero|72}"/>
+                    </DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
+                    <DataGridTextColumn Header="Hero" Width="2*" Binding="{Binding Name}" ElementStyle="{StaticResource Cell}"/>
+                    <DataGridTextColumn Header="Role" Width="*" Binding="{Binding Role}" ElementStyle="{StaticResource Cell}"/>
+                    <DataGridTextColumn Header="Splash art" Width="*" Binding="{Binding SplashStatus}" ElementStyle="{StaticResource Cell}"/>
+                    <DataGridTextColumn Header="Full body" Width="*" Binding="{Binding FullBodyStatus}" ElementStyle="{StaticResource Cell}"/>
+                </DataGrid.Columns>
+            </DataGrid>
+            <TextBlock Grid.Row="1" Text="{Binding EmptyText}" Style="{StaticResource MutedText}" Margin="20" TextAlignment="Center" HorizontalAlignment="Center" VerticalAlignment="Center"
+                       TextWrapping="Wrap" IsHitTestVisible="False" Visibility="{Binding Heroes.IsEmpty, Converter={StaticResource BoolToVis}}"/>
+            <TextBlock Grid.Row="2" Text="{Binding StatusText}" Style="{StaticResource MutedText}" Margin="0,8,0,0"/>
         </Grid>
-
-        <!-- Hero list -->
-        <DataGrid Grid.Row="2" ItemsSource="{Binding Heroes}"
-                  AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
-                  CanUserResizeColumns="False" HeadersVisibility="Column"
-                  SelectionMode="Single" RowHeight="56" GridLinesVisibility="Horizontal">
-            <DataGrid.Columns>
-                <DataGridTemplateColumn Header="" Width="64">
-                    <DataGridTemplateColumn.CellTemplate>
-                        <DataTemplate>
-                            <Border Width="44" Height="44" CornerRadius="6" Margin="8,0"
-                                    Background="{StaticResource BgBrush}">
-                                <Image Stretch="Uniform"
-                                       Source="{Binding IconFile, Converter={StaticResource FileImage}, ConverterParameter=hero|88}"/>
-                            </Border>
-                        </DataTemplate>
-                    </DataGridTemplateColumn.CellTemplate>
-                </DataGridTemplateColumn>
-
-                <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="*"
-                                    ElementStyle="{StaticResource CellText}"/>
-                <DataGridTextColumn Header="Role" Binding="{Binding Role}" Width="130"
-                                    ElementStyle="{StaticResource CellText}"/>
-                <DataGridTextColumn Header="Splash" Binding="{Binding SplashStatus}" Width="80"
-                                    ElementStyle="{StaticResource CellText}"/>
-                <DataGridTextColumn Header="Full body" Binding="{Binding FullBodyStatus}" Width="90"
-                                    ElementStyle="{StaticResource CellText}"/>
-
-                <DataGridTemplateColumn Header="" Width="180">
-                    <DataGridTemplateColumn.CellTemplate>
-                        <DataTemplate>
-                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right"
-                                        VerticalAlignment="Center">
-                                <Button Content="Edit" Style="{StaticResource SmallButton}" MinWidth="64"
-                                        Command="{Binding DataContext.EditHeroCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
-                                        CommandParameter="{Binding}"/>
-                                <Button Content="Delete" Style="{StaticResource SmallButton}" MinWidth="64"
-                                        Margin="8,0,0,0"
-                                        Command="{Binding DataContext.DeleteHeroCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
-                                        CommandParameter="{Binding}"/>
-                            </StackPanel>
-                        </DataTemplate>
-                    </DataGridTemplateColumn.CellTemplate>
-                </DataGridTemplateColumn>
-            </DataGrid.Columns>
-        </DataGrid>
-
-        <!-- Shown only when the list is empty -->
-        <TextBlock Grid.Row="2" Text="No heroes to display. Check your search or add a hero."
-                   HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False">
-            <TextBlock.Style>
-                <Style TargetType="TextBlock" BasedOn="{StaticResource MutedText}">
-                    <Setter Property="Visibility" Value="Collapsed"/>
-                    <Style.Triggers>
-                        <DataTrigger Binding="{Binding Heroes.Count}" Value="0">
-                            <Setter Property="Visibility" Value="Visible"/>
-                        </DataTrigger>
-                    </Style.Triggers>
-                </Style>
-            </TextBlock.Style>
-        </TextBlock>
-
-        <TextBlock Grid.Row="3" Text="{Binding StatusText}" Style="{StaticResource MutedText}" Margin="0,10,0,0"/>
+    </DockPanel>
+        <ContentControl Content="{Binding Editor}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
+                        Visibility="{Binding IsEditing, Converter={StaticResource BoolToVis}}">
+            <ContentControl.ContentTemplate>
+                <DataTemplate><local:HeroEditView/></DataTemplate>
+            </ContentControl.ContentTemplate>
+        </ContentControl>
     </Grid>
 </UserControl>

@@ -1,0 +1,69 @@
+html, body {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: transparent;
+}
+
+/* The fixed 1920x1080 canvas. JavaScript scales it to fit the window. */
+#stage {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1920px;
+  height: 1080px;
+  transform-origin: top left;
+}
+
+.layer { position: absolute; inset: 0; }
+#layer-base  { z-index: 1; }   /* persistent overlays */
+#layer-event { z-index: 2; }   /* short overlays, always above the base */
+
+/* One shown overlay */
+.ov {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1920px;
+  height: 1080px;
+  animation: ovIn 0.4s ease both;
+}
+
+.ov.ov-plain { animation: none; }
+.ov.leaving { animation: ovOut 0.4s ease both; }
+
+@keyframes ovIn  { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: none; } }
+@keyframes ovOut { from { opacity: 1; } to { opacity: 0; transform: translateY(-12px); } }
+
+/* Temporary card for overlays that have no file yet */
+.fb {
+  position: absolute;
+  padding: 14px 22px;
+  border-radius: 12px;
+  background: rgba(15, 17, 21, 0.92);
+  border: 2px solid #f5a623;
+  color: #fff;
+  font: 20px "Segoe UI", Arial, sans-serif;
+}
+.fb-event { left: 50%; top: 60px; transform: translateX(-50%); }
+.fb-base  { left: 40px; bottom: 40px; }
+.fb-key   { margin-bottom: 6px; font-size: 26px; font-weight: 800; color: #f5a623; }
+.fb-timer { font-size: 48px; font-weight: 800; }
+.fb-note  { margin-top: 8px; font-size: 13px; color: #8a91a3; }
+
+#debug {
+  position: fixed;
+  right: 8px;
+  bottom: 8px;
+  z-index: 99;
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.75);
+  color: #fff;
+  font: 14px "Segoe UI", Arial, sans-serif;
+}
+
+/* Played automatically when an image changes (a hero is picked...). No transform, so it never fights an overlay's own layout. */
+.changed { animation: popIn 0.35s ease backwards; }
+@keyframes popIn { from { opacity: 0; filter: brightness(2); } to { opacity: 1; filter: none; } }

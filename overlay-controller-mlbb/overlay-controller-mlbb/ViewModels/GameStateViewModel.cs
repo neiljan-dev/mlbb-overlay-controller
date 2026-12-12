@@ -1,4 +1,4 @@
-﻿using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MlbbOverlay.Models;
 using MlbbOverlay.Services;
@@ -14,8 +14,8 @@ public partial class GameStateViewModel : ObservableObject
 
     public IReadOnlyList<StateOption> States { get; } = new[]
     {
-        new StateOption(GameState.DraftPick, "Draft Pick"),
-        new StateOption(GameState.Ingame, "Ingame"),
+        new StateOption(GameState.DraftPick, "Draft"),
+        new StateOption(GameState.Ingame, "In-game"),
         new StateOption(GameState.Postgame, "Postgame"),
         new StateOption(GameState.Neiljan, "Ads")
     };
@@ -37,7 +37,6 @@ public partial class GameStateViewModel : ObservableObject
         _dialogs = dialogs;
 
         _selectedState = match.State.CurrentState;
-        _ = Run(() => _actions.EnsureStateOverlayAsync());
 
         // Hotkeys do the same as clicking the buttons
         hotkeys.SetHandlers(new Dictionary<string, Action>
@@ -61,6 +60,8 @@ public partial class GameStateViewModel : ObservableObject
             ["neiljan.ad3"] = () => Ad3Command.Execute(null),
         });
     }
+
+    public void StartOutput() => _ = Run(() => _actions.EnsureStateOverlayAsync());
 
     // The state switch changed: show the overlay of the new state
     partial void OnSelectedStateChanged(GameState value) => _ = Run(() => _actions.SetStateAsync(value));
@@ -134,20 +135,41 @@ public partial class GameStateViewModel : ObservableObject
         if (team != null) await Run(() => _actions.VictoryAsync(team.Value));
     }
 
+    [RelayCommand]
+    private async Task CorrectEventPlayer()
+    {
+        if (_match.State.LastPlayerEvent is not { } cue)
+        {
+            _dialogs.Info("There is no kill or objective player to correct in this game.");
+            return;
+        }
+        var player = ChoosePlayer($"Correct the most recent {cue.Kind} player", false);
+        if (player != null) await Run(() => _actions.CorrectPlayerEventAsync(player.TeamIndex, player.PlayerIndex));
+    }
+
+    [RelayCommand]
+    private async Task CorrectWinner()
+    {
+        var team = ChooseTeam("Record or correct this game's winner");
+        if (team != null) await Run(() => _actions.SetGameWinnerAsync(team));
+        else if (_match.State.CurrentGameWinner != null && _dialogs.Confirm("Clear the recorded winner and remove its series point?"))
+            await Run(() => _actions.SetGameWinnerAsync(null));
+    }
+
     // ---------- Postgame ----------
 
     [RelayCommand]
     private async Task Result()
     {
         var team = ChooseTeam("Result: which team?");
-        if (team != null) await Run(() => _actions.ResultAsync(team.Value));
+        if (team != null) await Run(() => _actions.ResultAsync(team.Value, stage: true));
     }
 
     [RelayCommand]
     private async Task Mvp()
     {
         var player = ChoosePlayer("MVP: which player?", false);
-        if (player != null) await Run(() => _actions.MvpAsync(player.TeamIndex, player.PlayerIndex));
+        if (player != null) await Run(() => _actions.MvpAsync(player.TeamIndex, player.PlayerIndex, stage: true));
     }
 
     [RelayCommand]
@@ -166,16 +188,16 @@ public partial class GameStateViewModel : ObservableObject
     private async Task Ad1()
     {
         var minutes = _dialogs.ShowNumbers("Ad 1", "Timer in minutes", 5, min: 1);
-        if (minutes != null) await Run(() => _actions.AdAsync(1, minutes.Value.First));
+        if (minutes != null) await Run(() => _actions.AdAsync(1, minutes.Value.First, stage: true));
     }
 
     [RelayCommand]
     private async Task Ad2()
     {
         var minutes = _dialogs.ShowNumbers("Ad 2", "Timer in minutes", 5, min: 1);
-        if (minutes != null) await Run(() => _actions.AdAsync(2, minutes.Value.First));
+        if (minutes != null) await Run(() => _actions.AdAsync(2, minutes.Value.First, stage: true));
     }
 
     [RelayCommand]
-    private async Task Ad3() => await Run(() => _actions.Ad3Async());
+    private async Task Ad3() => await Run(() => _actions.Ad3Async(stage: true));
 }

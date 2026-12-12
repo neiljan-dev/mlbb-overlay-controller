@@ -1,4 +1,4 @@
-﻿using System.Windows;
+using System.Windows;
 using System.Windows.Input;
 using MlbbOverlay.Services;
 using MlbbOverlay.ViewModels;
@@ -15,6 +15,10 @@ public partial class ControllerSettingsWindow : Window
         _viewModel = viewModel;
         DataContext = viewModel;
         PreviewKeyDown += OnPreviewKeyDown;
+        SettingsTabs.SelectionChanged += (_, args) =>
+        {
+            if (args.OriginalSource == SettingsTabs) viewModel.HandleKey(Key.Escape, ModifierKeys.None);
+        };
     }
 
     // While a hotkey is waiting for a new key, this window takes the key press

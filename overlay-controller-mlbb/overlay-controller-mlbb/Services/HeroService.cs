@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using MlbbOverlay.Data;
 using MlbbOverlay.Models;
 
@@ -9,30 +9,10 @@ public record ImageChange(string? NewSourcePath, bool Clear);
 
 public class HeroService
 {
-    private readonly ImageStore _images;
-
-    public HeroService(ImageStore images)
-    {
-        _images = images;
-    }
-
-    public List<Hero> GetAll(string? search = null)
+    public List<Hero> GetAll()
     {
         using var db = new AppDbContext();
-        IQueryable<Hero> query = db.Heroes.AsNoTracking();
-
-        if (!string.IsNullOrWhiteSpace(search))
-        {
-            var text = search.Trim();
-            query = query.Where(h => EF.Functions.Like(h.Name, $"%{text}%"));
-        }
-        return query.OrderBy(h => h.Name).ToList();
-    }
-
-    public int Count()
-    {
-        using var db = new AppDbContext();
-        return db.Heroes.Count();
+        return db.Heroes.AsNoTracking().OrderBy(h => h.Name).ToList();
     }
 
     public bool NameExists(string name, int exceptId)
@@ -47,6 +27,7 @@ public class HeroService
     {
         using var db = new AppDbContext();
 
+        using var artwork = new HeroArtworkBatch();
         Hero entity;
         if (hero.Id == 0)
         {
@@ -58,13 +39,15 @@ public class HeroService
             entity = db.Heroes.Find(hero.Id) ?? throw new InvalidOperationException("Hero no longer exists.");
         }
 
+        entity.SplashFrame = hero.SplashFrame;
+        entity.BanFrame = hero.BanFrame;
         entity.Name = hero.Name.Trim();
         entity.Role = hero.Role;
-        entity.IconFile = Apply(entity.IconFile, icon, entity.Name, "icon");
-        entity.SplashFile = Apply(entity.SplashFile, splash, entity.Name, "splash");
-        entity.FullBodyFile = Apply(entity.FullBodyFile, fullBody, entity.Name, "full");
+        entity.IconFile = artwork.Apply(entity.IconFile, icon, entity.Name, "icon");
+        entity.SplashFile = artwork.Apply(entity.SplashFile, splash, entity.Name, "splash");
+        entity.FullBodyFile = artwork.Apply(entity.FullBodyFile, fullBody, entity.Name, "full");
 
-        db.SaveChanges();
+        artwork.Commit(db);
     }
 
     public void Delete(int id)
@@ -73,28 +56,12 @@ public class HeroService
         var hero = db.Heroes.Find(id);
         if (hero == null) return;
 
-        _images.DeleteHeroImage(hero.IconFile);
-        _images.DeleteHeroImage(hero.SplashFile);
-        _images.DeleteHeroImage(hero.FullBodyFile);
+        using var artwork = new HeroArtworkBatch();
+        artwork.Retire(hero.IconFile);
+        artwork.Retire(hero.SplashFile);
+        artwork.Retire(hero.FullBodyFile);
 
         db.Heroes.Remove(hero);
-        db.SaveChanges();
-    }
-
-    private string? Apply(string? current, ImageChange change, string heroName, string kind)
-    {
-        if (change.NewSourcePath != null)
-        {
-            var saved = _images.SaveHeroImage(change.NewSourcePath, heroName, kind);
-            if (current != null && !current.Equals(saved, StringComparison.OrdinalIgnoreCase))
-                _images.DeleteHeroImage(current);
-            return saved;
-        }
-        if (change.Clear)
-        {
-            _images.DeleteHeroImage(current);
-            return null;
-        }
-        return current;
+        artwork.Commit(db);
     }
 }

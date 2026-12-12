@@ -1,0 +1,3 @@
+Default portraits: https://github.com/Sparkies01/Portraits
+Default splash art: https://github.com/Sparkies01/DownloadImages/tree/main/Heroes/Splash
+The files are named for the MLBB Client artwork importer.

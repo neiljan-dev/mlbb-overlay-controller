@@ -84,7 +84,7 @@ public partial class ControllerSettingsViewModel : ObservableObject
     private void ApplyQueue()
     {
         if (!double.TryParse(EventSeconds.Trim().Replace(',', '.'), NumberStyles.Float,
-                             CultureInfo.InvariantCulture, out var seconds) || seconds < 0.5 || seconds > 30)
+                             CultureInfo.InvariantCulture, out var seconds) || !double.IsFinite(seconds) || seconds < 0.5 || seconds > 30)
         {
             Message = "Seconds on screen must be a number from 0.5 to 30.";
             return;
@@ -95,12 +95,11 @@ public partial class ControllerSettingsViewModel : ObservableObject
             return;
         }
 
-        var s = _settings.Current;
-        s.QueueMode = SelectedQueueMode;
-        s.EventDurationMs = (int)Math.Round(seconds * 1000);
-        s.MaxQueueLength = max;
-        _settings.Save();
-        Message = "Queue settings saved.";
+        var next = _settings.Current with
+        {
+            QueueMode = SelectedQueueMode, EventDurationMs = (int)Math.Round(seconds * 1000), MaxQueueLength = max
+        };
+        Message = _settings.TrySave(next, out var error) ? "Queue settings saved." : error;
     }
 
     // ---------- Hotkeys ----------
@@ -126,7 +125,7 @@ public partial class ControllerSettingsViewModel : ObservableObject
     {
         if (row == null) return;
         StopCapture();
-        _hotkeys.SetBinding(row.Id, null);
+        if (!_hotkeys.TrySetBinding(row.Id, null, out var error)) { Message = error; return; }
         row.GestureText = "";
         Message = $"\"{row.Label}\" has no key now.";
     }
@@ -135,7 +134,7 @@ public partial class ControllerSettingsViewModel : ObservableObject
     private void ResetHotkeys()
     {
         StopCapture();
-        _hotkeys.ResetAll();
+        if (!_hotkeys.TryResetAll(out var error)) { Message = error; return; }
         RefreshRows();
         Message = "Hotkeys are back to the defaults.";
     }
@@ -169,7 +168,7 @@ public partial class ControllerSettingsViewModel : ObservableObject
             return true;
         }
 
-        _hotkeys.SetBinding(row.Id, gesture);
+        if (!_hotkeys.TrySetBinding(row.Id, gesture, out var error)) { Message = error; return true; }
         row.GestureText = gesture.Display;
         StopCapture();
         Message = $"\"{row.Label}\" is now {gesture.Display}.";

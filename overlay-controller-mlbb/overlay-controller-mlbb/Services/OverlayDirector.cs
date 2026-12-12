@@ -1,4 +1,5 @@
-﻿using System.Text.Json;
+using System.Text.Json;
+using CommunityToolkit.Mvvm.ComponentModel;
 using MlbbOverlay.Models;
 
 namespace MlbbOverlay.Services;
@@ -7,16 +8,103 @@ namespace MlbbOverlay.Services;
 /// Decides what is shown in the overlay page and when it disappears:
 /// the base layer (one persistent overlay), the event queue, panic, undo and restore.
 /// </summary>
-public class OverlayDirector
+public class OverlayDirector : ObservableObject
 {
     private sealed record BaseEntry(string Key, Dictionary<string, string>? Extra, bool Dummy, bool Undoable);
-    private sealed record QueuedEvent(string Key, Dictionary<string, string>? Extra, bool Dummy, int DurationMs);
+    private sealed record QueuedEvent(string Id, string Key, Dictionary<string, string>? Extra, bool Dummy, int DurationMs);
+
+    private sealed record StageEntry(string Key, Func<Dictionary<string, string>?> Extra);
+    private StageEntry? _staged;
+    private sealed record LiveOutput(ShowMessage? Base, BaseEntry? Entry, BaseEntry? Restore, BaseEntry[] History, StageEntry? Staged, bool StartedFromSetup);
+    private LiveOutput? _live;
+    public bool IsRehearsal => _match.IsRehearsal;
+    public bool RehearsalStartedFromSetup => _live?.StartedFromSetup == true;
+    public ShowMessage? CurrentGraphic { get { lock (_gate) return _currentEvent ?? _base; } }
+    public string? StagedKey => _staged?.Key;
+    public ShowMessage? StagedGraphic
+    {
+        get
+        {
+            if (_staged is not { } entry) return null;
+            var data = PlaceholderBuilder.Build(_match.State, false, entry.Extra());
+            foreach (var (key, value) in _stats.Snapshot(IsRehearsal).Data) data[key] = value;
+            return new() { Key = entry.Key, Layer = OverlayLayers.Base,
+                Data = data };
+        }
+    }
+
+    public void Stage(string key, Func<Dictionary<string, string>?>? extra = null)
+    {
+        _staged = new(key, extra ?? (() => null));
+        OutputChanged();
+    }
+
+    public void ClearStage()
+    {
+        _staged = null;
+        OutputChanged();
+    }
+
+    public async Task TakeAsync()
+    {
+        if (_staged is not { } entry) return;
+        if (!_server.IsRunning) throw new InvalidOperationException("The overlay server is offline. Open Connections.");
+        if (!IsRehearsal && !BroadcastChecks.HasGraphic(entry.Key, _server.DesignProvider?.Invoke(entry.Key)))
+            throw new InvalidOperationException($"The graphic {entry.Key} has no saved artwork. Import its overlay pack before taking it live.");
+        await ShowBaseAsync(entry.Key, entry.Extra(), undoable: true);
+        if (ReferenceEquals(entry, _staged)) ClearStage();
+    }
+
+    public void StartRehearsal(bool startedFromSetup = false)
+    {
+        lock (_gate)
+        {
+            if (_live != null) return;
+            if (_pumping) throw new InvalidOperationException("Wait for the live event queue to finish before rehearsing.");
+            _live = new(_base, _baseEntry, _restoreEntry, _history.ToArray(), _staged, startedFromSetup);
+            _match.StartRehearsal();
+            _base = null;
+            _baseEntry = _restoreEntry = null;
+            _staged = null;
+            _history.Clear();
+        }
+        OutputChanged();
+    }
+
+    public async Task EndRehearsalAsync()
+    {
+        if (_live is not { } live) return;
+        try
+        {
+            await HideAllAsync();
+            if (_pumpTask != null) await _pumpTask;
+        }
+        finally
+        {
+            lock (_gate)
+            {
+                _match.EndRehearsal();
+                _base = live.Base;
+                _baseEntry = live.Entry;
+                _restoreEntry = live.Restore;
+                _history.Clear();
+                _history.AddRange(live.History);
+                _staged = live.Staged;
+                _live = null;
+            }
+            OutputChanged();
+        }
+    }
+
+    private Task SendAsync(string method, object? payload = null) =>
+        _server.SendAsync(method, payload, IsRehearsal);
 
     private const int GapMs = 450;   // lets the fade-out finish before the next overlay appears
 
     private readonly WebServerHost _server;
     private readonly MatchStateService _match;
     private readonly SettingsService _settings;
+    private readonly LiveStatService _stats;
     private readonly object _gate = new();
 
     // Base layer
@@ -29,21 +117,42 @@ public class OverlayDirector
     private readonly List<QueuedEvent> _queue = new();       // waiting
     private ShowMessage? _currentEvent;                      // on screen now
     private CancellationTokenSource? _skipCurrent;           // cuts the current one short
-    private bool _pumping;                                   // is the queue loop running?
+    private bool _pumping;
+    private Task? _pumpTask;                                   // is the queue loop running?
 
-    public OverlayDirector(WebServerHost server, MatchStateService match, SettingsService settings)
+    public OverlayDirector(WebServerHost server, MatchStateService match, SettingsService settings, LiveStatService stats)
     {
         _server = server;
         _match = match;
         _settings = settings;
+        _stats = stats;
     }
+
+    public record OutputState(string? Base, string? Event, int Waiting, bool CanCancel, bool CanRestore);
+    public OutputState Output
+    {
+        get
+        {
+            lock (_gate) return new(_base?.Key, _currentEvent?.Key, _queue.Count,
+                _queue.Count > 0 || _currentEvent != null || (_base != null && _history.Count > 0 && _history[^1].Undoable), _restoreEntry != null);
+        }
+    }
+
+    private void OutputChanged() => OnPropertyChanged(nameof(Output));
 
     private static string NewId() => Guid.NewGuid().ToString("N")[..8];
 
     /// <summary>What an overlay page should show right after it connects.</summary>
-    public SnapshotMessage GetSnapshot()
+    public SnapshotMessage GetSnapshot() => GetSnapshot(IsRehearsal);
+
+    public SnapshotMessage GetSnapshot(bool rehearsal)
     {
-        lock (_gate) return new SnapshotMessage { Base = _base };
+        lock (_gate)
+            return new SnapshotMessage
+            {
+                Base = rehearsal ? (_live != null ? _base : null) : (_live == null ? _base : _live.Base),
+                LiveStats = _stats.Snapshot(rehearsal)
+            };
     }
 
     /// <summary>Simple entry point used by the test buttons.</summary>
@@ -62,6 +171,7 @@ public class OverlayDirector
         var entry = new BaseEntry(key, extra, dummy, undoable);
         lock (_gate)
         {
+            if (undoable && _baseEntry != null && _history.Count == 0) _history.Add(_baseEntry);
             if (undoable) _history.Add(entry);
             else _history.Clear();      // a state overlay starts a new chain
             _restoreEntry = null;
@@ -77,7 +187,8 @@ public class OverlayDirector
             Key = entry.Key,
             Layer = OverlayLayers.Base,
             DurationMs = 0,
-            Data = PlaceholderBuilder.Build(_match.State, entry.Dummy, entry.Extra)
+            Data = PlaceholderBuilder.Build(_match.State, entry.Dummy, entry.Extra),
+            LiveStats = _stats.Snapshot(IsRehearsal)
         };
 
         lock (_gate)
@@ -85,7 +196,10 @@ public class OverlayDirector
             _base = message;
             _baseEntry = entry;
         }
-        await _server.SendAsync("Show", message);
+        var label = OverlayCatalog.All.FirstOrDefault(info => info.Key == entry.Key)?.Label.Replace(" (stays)", "") ?? entry.Key;
+        _match.Record($"Shown · {label}");
+        OutputChanged();
+        await SendAsync("Show", message);
     }
 
     private async Task HideBaseAsync()
@@ -97,50 +211,66 @@ public class OverlayDirector
             _base = null;
             _baseEntry = null;
         }
-        if (id != null) await _server.SendAsync("Hide", id);
+        OutputChanged();
+        if (id != null) await SendAsync("Hide", id);
     }
 
     /// <summary>Refreshes the placeholders of what is on screen (after picks, bans, names... change).</summary>
     public async Task UpdateDataAsync()
     {
-        Dictionary<string, string> data;
+        Dictionary<string, string>? data = null;
         lock (_gate)
         {
-            if (_base == null || _baseEntry == null) return;
-            data = PlaceholderBuilder.Build(_match.State, _baseEntry.Dummy, _baseEntry.Extra);
-            _base.Data = data;
+            if (_base != null && _baseEntry != null)
+            {
+                data = PlaceholderBuilder.Build(_match.State, _baseEntry.Dummy, _baseEntry.Extra);
+                _base.Data = data;
+            }
         }
 
-        try { await _server.SendAsync("Update", data); }
+        OutputChanged();
+        if (data == null) return;
+        try { await SendAsync("Update", data); }
         catch { /* the overlay page will catch up on its next snapshot */ }
     }
 
     // ================= Event layer (queue) =================
 
     /// <summary>Queues a short overlay. Whether it waits or replaces depends on the queue mode in Settings.</summary>
-    public Task ShowEventAsync(string key, Dictionary<string, string>? extra = null,
-                               bool dummy = false, int? durationMs = null)
+    public Task<string> ShowEventAsync(string key, Dictionary<string, string>? extra = null,
+                                       bool dummy = false, int? durationMs = null, string? replaceId = null)
     {
         var settings = _settings.Current;
         var duration = durationMs ?? DesignDurationMs(key) ?? Math.Clamp(settings.EventDurationMs, 300, 30000);
-        var item = new QueuedEvent(key, extra, dummy, duration);
+        var item = new QueuedEvent(NewId(), key, extra, dummy, duration);
 
-        CancellationTokenSource? cut = null;
         var startLoop = false;
 
         lock (_gate)
         {
-            if (settings.QueueMode == QueueMode.Replace)
+            var queuedIndex = replaceId == null ? -1 : _queue.FindIndex(entry => entry.Id == replaceId);
+            if (queuedIndex >= 0)
             {
-                _queue.Clear();
-                cut = _skipCurrent;                 // cut the one on screen short
+                _queue[queuedIndex] = item;
             }
-            else if (_queue.Count >= Math.Max(1, settings.MaxQueueLength))
+            else if (replaceId != null && _currentEvent?.Id == replaceId)
             {
-                return Task.CompletedTask;          // the queue is full: ignore this one
+                _skipCurrent?.Cancel();
+                _queue.Insert(0, item);
             }
-
-            _queue.Add(item);
+            else
+            {
+                if (settings.QueueMode == QueueMode.Replace)
+                {
+                    _queue.Clear();
+                    _skipCurrent?.Cancel();
+                }
+                else if (_queue.Count >= Math.Max(1, settings.MaxQueueLength))
+                {
+                    throw new InvalidOperationException("The overlay queue is full. Wait for the next event or cancel the last one.");
+                }
+                _queue.Add(item);
+            }
             if (!_pumping)
             {
                 _pumping = true;
@@ -148,9 +278,9 @@ public class OverlayDirector
             }
         }
 
-        cut?.Cancel();
-        if (startLoop) _ = Task.Run(PumpAsync);
-        return Task.CompletedTask;
+        OutputChanged();
+        if (startLoop) _pumpTask = PumpAsync();
+        return Task.FromResult(item.Id);
     }
 
     // Plays the queued overlays one by one until the queue is empty
@@ -160,6 +290,7 @@ public class OverlayDirector
         {
             QueuedEvent item;
             CancellationTokenSource cts;
+            bool rehearsal;
 
             lock (_gate)
             {
@@ -175,35 +306,45 @@ public class OverlayDirector
                 _queue.RemoveAt(0);
                 cts = new CancellationTokenSource();
                 _skipCurrent = cts;
+                rehearsal = IsRehearsal;
             }
 
             var message = new ShowMessage
             {
-                Id = NewId(),
+                Id = item.Id,
                 Key = item.Key,
                 Layer = OverlayLayers.Event,
                 DurationMs = item.DurationMs,
-                Data = PlaceholderBuilder.Build(_match.State, item.Dummy, item.Extra)
+                Data = PlaceholderBuilder.Build(_match.State, item.Dummy, item.Extra),
+                LiveStats = _stats.Snapshot(rehearsal)
             };
             lock (_gate) _currentEvent = message;
+            var label = OverlayCatalog.All.FirstOrDefault(info => info.Key == item.Key)?.Label ?? item.Key;
+            var player = item.Extra?.GetValueOrDefault("event.player.ign");
+            _match.Record(string.IsNullOrWhiteSpace(player) ? label : $"{label} · {player}");
+            OutputChanged();
 
             try
             {
-                await _server.SendAsync("Show", message);
+                await _server.SendAsync("Show", message, rehearsal);
                 await Task.Delay(item.DurationMs, cts.Token);
             }
             catch (OperationCanceledException) { /* cut short: that's fine */ }
             catch { /* sending failed: carry on with the queue */ }
 
-            try { await _server.SendAsync("Hide", message.Id); }
+            try { await _server.SendAsync("Hide", message.Id, rehearsal); }
             catch { }
 
             bool more;
             lock (_gate)
             {
                 _currentEvent = null;
+                _skipCurrent = null;
+                cts.Dispose();
                 more = _queue.Count > 0;
             }
+
+            OutputChanged();
 
             // One after another: a short pause so the fade-out finishes. Replace mode goes straight on.
             if (more && _settings.Current.QueueMode == QueueMode.Sequential)
@@ -219,36 +360,36 @@ public class OverlayDirector
     /// <summary>The panic button: hides everything. "Restore" can bring the base overlay back.</summary>
     public async Task HideAllAsync()
     {
-        CancellationTokenSource? cut;
         lock (_gate)
         {
             _queue.Clear();
-            cut = _skipCurrent;
+            _skipCurrent?.Cancel();
             if (_baseEntry != null) _restoreEntry = _baseEntry;
             _base = null;
             _baseEntry = null;
         }
 
-        cut?.Cancel();
-        await _server.SendAsync("Panic");
+        _match.Record("Hid all graphics");
+        OutputChanged();
+        await SendAsync("Panic");
     }
 
     /// <summary>Clears everything without remembering it (used when the game state changes).</summary>
     public async Task ClearAllAsync()
     {
-        CancellationTokenSource? cut;
         lock (_gate)
         {
             _queue.Clear();
-            cut = _skipCurrent;
+            _skipCurrent?.Cancel();
             _base = null;
             _baseEntry = null;
             _history.Clear();
             _restoreEntry = null;
+            _staged = null;
         }
 
-        cut?.Cancel();
-        await _server.SendAsync("HideAll");
+        OutputChanged();
+        await SendAsync("HideAll");
     }
 
     /// <summary>Brings back the overlay that the panic button hid.</summary>
@@ -269,7 +410,6 @@ public class OverlayDirector
     /// </summary>
     public async Task CancelLastAsync()
     {
-        CancellationTokenSource? cut = null;
         BaseEntry? showAgain = null;
         var hideBase = false;
 
@@ -281,9 +421,9 @@ public class OverlayDirector
             }
             else if (_currentEvent != null)
             {
-                cut = _skipCurrent;
+                _skipCurrent?.Cancel();
             }
-            else if (_base != null && _history.Count > 0)
+            else if (_base != null && _history.Count > 0 && _history[^1].Undoable)
             {
                 _history.RemoveAt(_history.Count - 1);
                 if (_history.Count > 0) showAgain = _history[^1];
@@ -291,14 +431,15 @@ public class OverlayDirector
             }
         }
 
-        cut?.Cancel();
+        _match.Record("Cancelled last overlay");
         if (showAgain != null) await ShowBaseCoreAsync(showAgain);
         else if (hideBase) await HideBaseAsync();
+        else OutputChanged();
 
     }
 
 
-            /// <summary>How long the exit animations of a designed overlay take (0 if it has none). Used for the queue pause.</summary>
+    /// <summary>How long the exit animations of a designed overlay take (0 if it has none). Used for the queue pause.</summary>
     private int OutDurationMs(string key)
     {
         try

@@ -1,8 +1,7 @@
-﻿using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MlbbOverlay.Models;
 using MlbbOverlay.Services;
-using System.Runtime.InteropServices.JavaScript;
 
 namespace MlbbOverlay.ViewModels;
 
@@ -26,8 +25,8 @@ public partial class ConnectionViewModel : ObservableObject
     public string ObsPassword { get; set; }
 
     public string OverlayUrl => Server.Port != 0
-        ? Server.OverlayUrl
-        : $"http://127.0.0.1:{_settings.Current.ServerPort}/overlay";
+        ? Server.OverlayUrl + "?source=Program"
+        : $"http://127.0.0.1:{_settings.Current.ServerPort}/overlay?source=Program";
 
     public ConnectionViewModel(SettingsService settings, ObsService obs, WebServerHost server,
                                OverlayDirector director, DialogService dialogs)
@@ -63,15 +62,23 @@ public partial class ConnectionViewModel : ObservableObject
             return;
         }
 
-        var s = _settings.Current;
-        var serverPortChanged = s.ServerPort != serverPort;
-
-        s.ObsHost = string.IsNullOrWhiteSpace(ObsHost) ? "127.0.0.1" : ObsHost.Trim();
-        s.ObsPort = obsPort;
-        s.ObsPassword = ObsPassword ?? "";
-        s.AutoConnectObs = AutoConnect;
-        s.ServerPort = serverPort;
-        _settings.Save();
+        var host = string.IsNullOrWhiteSpace(ObsHost) ? "127.0.0.1" : ObsHost.Trim();
+        if (Uri.CheckHostName(host) == UriHostNameType.Unknown)
+        {
+            Message = "Enter an OBS host name or IP address.";
+            return;
+        }
+        var next = _settings.Current with
+        {
+            ObsHost = host, ObsPort = obsPort, ObsPassword = ObsPassword,
+            AutoConnectObs = AutoConnect, ServerPort = serverPort
+        };
+        if (!_settings.TrySave(next, out var error, replacePassword: true))
+        {
+            Message = error;
+            return;
+        }
+        var serverPortChanged = Server.Port != serverPort;
 
         Obs.ReconnectNow();
 
@@ -83,25 +90,24 @@ public partial class ConnectionViewModel : ObservableObject
     [RelayCommand]
     private void CopyUrl()
     {
-        _dialogs.CopyToClipboard(OverlayUrl);
-        Message = "URL copied.";
+        Message = _dialogs.TryCopyToClipboard(OverlayUrl) ? "URL copied." : "Clipboard busy. Select the URL and press Ctrl+C to copy it.";
     }
 
     [RelayCommand]
     private async Task ShowTestStays() =>
-        await Run(() => _director.ShowAsync("test", OverlayLayers.Base, 0, dummyData: true));
+        await Run(() => _director.ShowAsync("test", OverlayLayers.Base, 0, dummyData: true), "Persistent test sent to the overlay output.");
 
     [RelayCommand]
     private async Task ShowTestThreeSeconds() =>
-        await Run(() => _director.ShowAsync("test", OverlayLayers.Event, 3000, dummyData: true));
+        await Run(() => _director.ShowAsync("test", OverlayLayers.Event, 3000, dummyData: true), "Three-second test sent to the overlay output.");
 
     [RelayCommand]
     private async Task HideAll() =>
-        await Run(() => _director.HideAllAsync());
+        await Run(() => _director.HideAllAsync(), "All overlays hidden.");
 
-    private async Task Run(Func<Task> action)
+    private async Task Run(Func<Task> action, string success)
     {
-        try { await action(); }
+        try { await action(); Message = success; }
         catch (Exception ex) { Message = ex.Message; }
     }
 }

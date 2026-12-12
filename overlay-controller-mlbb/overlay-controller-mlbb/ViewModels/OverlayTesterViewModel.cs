@@ -1,4 +1,4 @@
-﻿using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
 using MlbbOverlay.Models;
@@ -44,7 +44,7 @@ public partial class OverlayTesterViewModel : ObservableObject, IRecipient<Match
         _director = director;
         _dialogs = dialogs;
 
-        Overlays = overlays.GetAll()
+        Overlays = overlays.GetLibraryEntries()
             .Where(definition => OverlayCatalog.All.All(info => info.Key != definition.Key))
             .Select(definition => new OverlayInfo(definition.Key, definition.DisplayName, definition.Layer))
             .ToList();
@@ -59,7 +59,7 @@ public partial class OverlayTesterViewModel : ObservableObject, IRecipient<Match
     {
         if (info == null) return;
 
-        try { await _actions.PlayOverlayAsync(info); }
+        try { await _actions.PlayOverlayAsync(info, stage: true); }
         catch (Exception ex) { _dialogs.Error(ex.Message); }
     }
 }

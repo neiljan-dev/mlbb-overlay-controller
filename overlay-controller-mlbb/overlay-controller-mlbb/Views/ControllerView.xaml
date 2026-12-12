@@ -1,76 +1,90 @@
-﻿<UserControl x:Class="MlbbOverlay.Views.ControllerView"
-             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-
-    <Grid Margin="24,16">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="*"/>
-        </Grid.RowDefinitions>
-
-        <!-- Top bar -->
-        <DockPanel>
+<UserControl x:Class="MlbbOverlay.Views.ControllerView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <DockPanel Margin="20,14" xmlns:views="clr-namespace:MlbbOverlay.Views">
+        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                <Button Content="Hide all overlays" Style="{StaticResource DangerButton}"
-                        Command="{Binding HideAllCommand}"/>
-                <Button Content="Cancel last" Style="{StaticResource SmallButton}" Margin="8,0,0,0"
-                        Command="{Binding CancelLastCommand}"/>
-                <Button Content="Restore" Style="{StaticResource SmallButton}" Margin="8,0,0,0"
-                        Command="{Binding RestoreCommand}"/>
-                <Button Content="Settings..." Style="{StaticResource SmallButton}" Margin="8,0,0,0"
-                        Command="{Binding OpenSettingsCommand}"/>
+                <Button Content="Edit teams" IsEnabled="{Binding CanEditTeams}" Command="{Binding BackCommand}" Style="{StaticResource QuietButton}"/>
+                <Button Content="Preflight" Command="{Binding PreflightCommand}" Style="{StaticResource SmallButton}" Margin="5,0,0,0"/>
+                <Button x:Name="ObserverButton" Content="Observer stats…" Click="OpenObserver" Style="{StaticResource SmallButton}" Margin="5,0,0,0" Visibility="Collapsed"/>
+                <Button Content="{Binding RehearsalButton}" Command="{Binding ToggleRehearsalCommand}" Style="{StaticResource SmallButton}" Margin="5,0,0,0"/>
+                <Button Content="Settings…" Command="{Binding OpenSettingsCommand}" Style="{StaticResource SmallButton}" Margin="5,0,0,0"/>
             </StackPanel>
-
-            <DockPanel Margin="0,0,16,0">
-                <Button DockPanel.Dock="Left" Content="Team setup" Command="{Binding BackCommand}"
-                        VerticalAlignment="Center" Style="{StaticResource SmallButton}"/>
-                <StackPanel Margin="16,0,0,0" VerticalAlignment="Center">
-                    <TextBlock Text="{Binding MatchSummary}" FontSize="19" FontWeight="SemiBold"
-                               ToolTip="{Binding MatchSummary}" TextTrimming="CharacterEllipsis"/>
-                    <TextBlock Text="{Binding SeriesSummary}" Style="{StaticResource MutedText}"/>
+            <StackPanel Margin="0,0,8,0">
+                <TextBlock Text="{Binding MatchSummary}" Style="{StaticResource TitleText}" FontSize="24" TextTrimming="CharacterEllipsis" ToolTip="{Binding MatchSummary}"/>
+                <TextBlock Text="{Binding SeriesSummary}" Style="{StaticResource MutedText}"/>
+            </StackPanel>
+        </DockPanel>
+        <Border DockPanel.Dock="Top" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1" Padding="10,6" Margin="0,0,0,8">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                    <Button Content="Cancel last" Style="{StaticResource SmallButton}" Height="30" IsEnabled="{Binding Director.Output.CanCancel}" Command="{Binding CancelLastCommand}"/>
+                    <Button Content="Restore" Style="{StaticResource SmallButton}" Height="30" Margin="6,0,10,0" IsEnabled="{Binding Director.Output.CanRestore}" Command="{Binding RestoreCommand}"/>
+                    <Button Content="Hide all" Style="{StaticResource DangerButton}" Height="30" Command="{Binding HideAllCommand}" ToolTip="Immediately hide all broadcast overlays"/>
+                </StackPanel>
+                <StackPanel VerticalAlignment="Center" Margin="0,0,8,0">
+                    <TextBlock Text="{Binding SourceStatus}" Style="{StaticResource QuietLabel}"/>
+                    <TextBlock Text="{Binding OutputSummary}" ToolTip="{Binding OutputSummary}" FontSize="13" TextTrimming="CharacterEllipsis"/>
                 </StackPanel>
             </DockPanel>
-        </DockPanel>
-
-        <!-- Test mode warning and hotkey hints -->
-        <DockPanel Grid.Row="1" Margin="0,8,0,0" MinHeight="20">
-            <TextBlock DockPanel.Dock="Left" Text="{Binding TestModeBanner}" Foreground="#FF8589" FontWeight="Bold"/>
-            <TextBlock Text="{Binding Hotkeys.HintText}" Foreground="#F5A623" FontWeight="SemiBold"
-                       Margin="8,0,0,0" TextWrapping="Wrap"/>
-        </DockPanel>
-
-        <DockPanel Grid.Row="2" Margin="0,8,0,0">
-            <StackPanel x:Name="CompactBar" DockPanel.Dock="Top" Orientation="Horizontal" Visibility="Collapsed" Margin="0,0,0,8">
-                <RadioButton x:Name="DraftTab" Content="Hero draft" IsChecked="True" Margin="0,0,18,0"/>
-                <RadioButton x:Name="ActionsTab" Content="Match controls"/>
-            </StackPanel>
-            <Grid>
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="3*"/>
-                <ColumnDefinition Width="16"/>
-                <ColumnDefinition Width="2*" MinWidth="372" MaxWidth="480"/>
-            </Grid.ColumnDefinitions>
-
-            <!-- Section 1: Hero Selection -->
-            <ContentControl x:Name="DraftPanel" Grid.Column="0" Content="{Binding HeroSelection}"/>
-
-            <!-- Right column: Game State takes all the free height, Custom overlays is a small panel at the bottom -->
-            <Grid x:Name="ActionPanel" Grid.Column="2">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="*"/>
-                    <RowDefinition Height="Auto"/>
-                </Grid.RowDefinitions>
-
-                <!-- Section 2: Game State -->
-                <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto">
-                    <ContentControl Content="{Binding GameState}"/>
-                </ScrollViewer>
-
-                <!-- Section 3: Custom overlays -->
-                <ContentControl Grid.Row="1" Content="{Binding OverlayTester}" Margin="0,12,0,0"/>
-            </Grid>
-            </Grid>
-        </DockPanel>
-    </Grid>
+        </Border>
+        <TextBlock DockPanel.Dock="Top" Text="{Binding RehearsalBanner}" Style="{StaticResource InlineFeedback}" Foreground="{DynamicResource WarningBrush}" FontWeight="Bold"/>
+        <Expander DockPanel.Dock="Top" Header="Broadcast previews" IsExpanded="True" Margin="0,0,0,8">
+            <UniformGrid Columns="3">
+                <StackPanel Margin="0,6,6,0">
+                    <Grid Height="30" Margin="0,0,0,4">
+                        <TextBlock x:Name="ProgramLabel" Text="OBS Program" Style="{StaticResource QuietLabel}" VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                    </Grid>
+                    <Border x:Name="ProgramPreview" Height="130" Background="{DynamicResource BgBrush}"
+                            BorderBrush="{DynamicResource LineBrush}" BorderThickness="1">
+                        <Grid>
+                            <Image x:Name="ProgramImage" Stretch="Uniform" AutomationProperties.Name="OBS program scene preview"/>
+                            <TextBlock x:Name="ProgramStatus" Text="Waiting for OBS preview…" Style="{StaticResource MutedText}" Margin="8"
+                                       TextWrapping="Wrap" TextAlignment="Center" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"/>
+                        </Grid>
+                    </Border>
+                </StackPanel>
+                <StackPanel Margin="6,6,6,0">
+                    <Grid Height="30" Margin="0,0,0,4">
+                        <TextBlock Text="Current output" Style="{StaticResource QuietLabel}" VerticalAlignment="Center"/>
+                    </Grid>
+                    <views:OverlayPreview MirrorOutput="True" FixedHeight="True" Height="130"/>
+                </StackPanel>
+                <StackPanel Margin="6,6,0,0">
+                    <DockPanel Height="30" Margin="0,0,0,4">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                            <Button Content="Discard" Command="{Binding DiscardCommand}" IsEnabled="{Binding HasNextGraphic}" Style="{StaticResource QuietButton}" Padding="8,2" Margin="0,0,5,0"/>
+                            <Button Content="_Take" ToolTip="Send the staged graphic to output (default Ctrl+Enter)" Command="{Binding TakeCommand}" IsEnabled="{Binding HasNextGraphic}" Style="{StaticResource AccentButton}" Padding="12,2"/>
+                        </StackPanel>
+                        <TextBlock Text="{Binding NextGraphicLabel, StringFormat='Next · {0}'}" Style="{StaticResource QuietLabel}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                    </DockPanel>
+                    <views:OverlayPreview Graphic="{Binding StagedGraphic}" FixedHeight="True" Height="130"/>
+                </StackPanel>
+            </UniformGrid>
+        </Expander>
+        <TextBlock DockPanel.Dock="Top" Text="{Binding TestModeBanner}" Style="{StaticResource InlineFeedback}" Foreground="{DynamicResource WarningBrush}"/>
+        <TextBlock DockPanel.Dock="Top" Text="{Binding Hotkeys.HintText}" Style="{StaticResource InlineFeedback}"/>
+        <StackPanel x:Name="CompactBar" DockPanel.Dock="Top" Orientation="Horizontal" Visibility="Collapsed" Margin="0,2,0,8">
+            <RadioButton x:Name="DraftTab" Content="Hero draft" IsChecked="True" Margin="0,0,16,0"/>
+            <RadioButton x:Name="ActionsTab" Content="Match controls"/>
+        </StackPanel>
+        <Grid>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="1.4*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+            <ContentControl x:Name="DraftPanel" Content="{Binding HeroSelection}" Focusable="False"/>
+            <ScrollViewer x:Name="ActionPanel" Grid.Column="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel><ContentControl Content="{Binding GameState}" Focusable="False"/>
+                    <WrapPanel Margin="0,8,0,0">
+                        <Button Content="Record / correct winner" Command="{Binding GameState.CorrectWinnerCommand}" Style="{StaticResource SmallButton}" Margin="0,0,5,5"/>
+                        <Button Content="Edit series score" Command="{Binding EditSeriesScoreCommand}" Style="{StaticResource SmallButton}" Margin="0,0,5,5"/>
+                        <Button Content="Next game" Command="{Binding NextGameCommand}" Style="{StaticResource SmallButton}" Margin="0,0,5,5"/>
+                        <Button Content="Stage next match" Command="{Binding StageNextMatchCommand}" Style="{StaticResource SmallButton}" Margin="0,0,5,5" IsEnabled="{Binding HasNextMatch}"/>
+                    </WrapPanel>
+                    <Expander Header="Recent actions" Margin="0,8,0,0">
+                        <ListBox ItemsSource="{Binding RecentActions}" MaxHeight="180" AutomationProperties.Name="Recent broadcast actions"/>
+                    </Expander>
+                    <ContentControl Content="{Binding OverlayTester}" Margin="0,10,0,0" Focusable="False"/>
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+    </DockPanel>
 </UserControl>

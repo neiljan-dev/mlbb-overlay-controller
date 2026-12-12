@@ -2,7 +2,9 @@
   'use strict';
 
   const params = new URLSearchParams(location.search);
-  const preview = params.has('preview') || params.has('debug');
+  const rehearsal = params.get('mode') === 'rehearsal';
+  const source = params.get('source');
+  const preview = rehearsal || params.has('preview') || params.has('debug');
   const stage = document.getElementById('stage');
   const debugBox = document.getElementById('debug');
   const layers = {
@@ -11,9 +13,10 @@
   };
 
   const shown = new Map();   // id -> { el, msg }   (everything currently on screen)
-  const cancelled = new Set();
-  let epoch = 0;             // bumped by "hide all" so overlays still loading are dropped
+  const pending = new Map(); // Loads can be hidden or receive fresh match data before the template arrives.
+  let syncing = null;
   let baseRequest = 0;
+  let liveStats = null;
 
   // ?bg=1 gives a dark background and ?debug=1 shows the connection status (for testing in a browser)
   if (params.has('bg')) document.body.style.background = '#2b2f3a';
@@ -27,7 +30,7 @@
     setDebug('renderer.js is missing (see wwwroot/overlay)');
     return;
   }
-  const { designToHtml, applyData, playOut } = window.OverlayRenderer;
+  const { designToHtml, applyData, applyText, playOut } = window.OverlayRenderer;
 
   // Scale the 1920x1080 canvas to the window (scale = 1 in a 1920x1080 OBS source)
   function fit() {
@@ -86,7 +89,8 @@
   }
 
   async function show(msg) {
-    const myEpoch = epoch;
+    receiveLiveStats(msg.liveStats);
+    pending.set(msg.id, msg);
     const request = msg.layer === 'base' ? ++baseRequest : null;
     let html;
     try {
@@ -98,8 +102,8 @@
         setDebug(err.message);
       }
     }
-    if (myEpoch !== epoch) return;            // "hide all" arrived while loading
-    if (cancelled.delete(msg.id)) return;     // hidden while loading
+    if (pending.get(msg.id) !== msg) return;
+    pending.delete(msg.id);
     if (request !== null && request !== baseRequest) return;
 
     // The base layer holds one overlay at a time: replace the old one
@@ -108,7 +112,7 @@
         if (item.msg.layer === 'base') remove(id, html === undefined);
       }
     }
-    if (html === undefined) return;
+    if (html === undefined) { reportRender(msg, false); return; }
 
     const el = document.createElement('div');
     el.className = 'ov';
@@ -117,14 +121,18 @@
     // A design with entrance animations plays its own, so skip the default fade-in of the whole overlay
     if (el.querySelector('.da[style*="dzin-"]')) el.classList.add('ov-plain');
 
-    applyData(el, msg.data || {});
+    applyData(el, currentData(msg));
     (layers[msg.layer] || layers.event).appendChild(el);
     shown.set(msg.id, { el, msg });
+    if (source && !preview) requestAnimationFrame(() => {
+      if (shown.has(msg.id)) reportRender(msg, true);
+    });
   }
 
   function remove(id, instant) {
     const item = shown.get(id);
-    if (!item) { cancelled.add(id); return; }
+    pending.delete(id);
+    if (!item) return;
     shown.delete(id);
     if (instant) { item.el.remove(); return; }
 
@@ -139,10 +147,10 @@
   }
 
   function hideAll(instant) {
-    epoch++;
+    baseRequest++;
+    pending.clear();
     if (instant) {
       shown.clear();
-      cancelled.clear();
       // Include overlays already playing their exit animations.
       for (const layer of Object.values(layers)) layer.replaceChildren();
     } else {
@@ -157,37 +165,77 @@
   }
 
   const connection = new signalR.HubConnectionBuilder()
-    .withUrl('/hub')
+    .withUrl(rehearsal ? '/hub?mode=rehearsal' : source && !preview
+      ? '/hub?source=' + encodeURIComponent(source) : '/hub')
     .withAutomaticReconnect({ nextRetryDelayInMilliseconds: () => 2000 })
     .build();
 
+  function reportRender(msg, rendered) {
+    if (source && !preview) connection.invoke('ReportRender', msg.id, msg.layer, rendered).catch(() => {});
+  }
+
+  function currentData(msg) {
+    return liveStats ? { ...msg.data, ...liveStats.data } : msg.data || {};
+  }
+
+  function receiveLiveStats(message) {
+    if (!message?.data || !Number.isSafeInteger(message.version) ||
+        (liveStats && message.version <= liveStats.version)) return;
+    liveStats = message;
+    for (const item of shown.values()) applyText(item.el, currentData(item.msg), true);
+  }
+
+  connection.on('LiveStats', receiveLiveStats);
   connection.on('Show', msg => show(msg));
-  connection.on('Hide', id => remove(id));
+  connection.on('Hide', id => {
+    syncing?.hidden.add(id);
+    remove(id);
+  });
   connection.on('HideAll', () => hideAll(false));
   connection.on('Panic', () => hideAll(true));
 
   // The app sends new data (a hero was picked, a name changed...): refresh what is on screen
   connection.on('Update', data => {
+    if (syncing) syncing.data = data;
+    for (const msg of pending.values()) {
+      if (msg.layer === 'base') msg.data = { ...msg.data, ...data };
+    }
     for (const item of shown.values()) {
+      if (item.msg.layer !== 'base') continue;
       Object.assign(item.msg.data, data);
-      applyData(item.el, item.msg.data);
+      applyData(item.el, currentData(item.msg));
     }
   });
 
   // After (re)connecting, ask the app what should be on screen
   async function syncSnapshot() {
+    hideAll(true);
+    const request = baseRequest;
+    const sync = { hidden: new Set(), data: {} };
+    syncing = sync;
     try {
+      const sentAt = Date.now();
       const snapshot = await connection.invoke('RequestSnapshot');
-      hideAll(true);
-      if (snapshot && snapshot.base) await show(snapshot.base);
+      receiveLiveStats(snapshot?.liveStats);
+      if (Number.isFinite(snapshot?.serverNowMs) && syncing === sync) {
+        window.OverlayRenderer.setClockOffset(snapshot.serverNowMs - (sentAt + Date.now()) / 2);
+      }
+      const base = snapshot?.base;
+      if (base && request === baseRequest && !sync.hidden.has(base.id)) {
+        base.data = { ...base.data, ...sync.data };
+        await show(base);
+      }
       setDebug('connected');
     } catch (err) {
       setDebug('snapshot failed: ' + err);
+    } finally {
+      if (syncing === sync) syncing = null;
     }
   }
 
   async function start() {
     try {
+      liveStats = null;
       await connection.start();
       await syncSnapshot();
     } catch (err) {
@@ -196,7 +244,11 @@
     }
   }
 
-  connection.onreconnecting(() => setDebug('reconnecting...'));
+  connection.onreconnecting(() => {
+    // The next connection may be to a restarted server.
+    liveStats = null;
+    setDebug('reconnecting...');
+  });
   connection.onreconnected(syncSnapshot);
   connection.onclose(() => { setDebug('disconnected'); setTimeout(start, 2000); });
 

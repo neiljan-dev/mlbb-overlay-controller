@@ -1,4 +1,4 @@
-﻿using System.Windows;
+using System.Windows;
 using Microsoft.Win32;
 using MlbbOverlay.Models;
 using MlbbOverlay.ViewModels;
@@ -9,23 +9,47 @@ namespace MlbbOverlay.Services;
 /// <summary>Opens file pickers, message boxes and dialog windows, so ViewModels contain no UI code.</summary>
 public class DialogService
 {
-    private static Window Owner => Application.Current.MainWindow!;
+    private static Window Owner => Application.Current.Windows.OfType<Window>().FirstOrDefault(window => window.IsActive)
+        ?? Application.Current.MainWindow!;
+
+#if !CLIENT
+    public OverlayInfo? NewOverlay(IEnumerable<string> existingKeys)
+    {
+        var dialog = new NewOverlayWindow(existingKeys) { Owner = Owner };
+        return dialog.ShowDialog() == true ? dialog.Result : null;
+    }
+#endif
+
+    public bool? ChoosePackConflict(int count, string names)
+    {
+        var dialog = new PackConflictWindow(count, names) { Owner = Owner };
+        return dialog.ShowDialog() == true ? dialog.ReplaceExisting : null;
+    }
 
     public string? PickImage()
     {
         var dialog = new OpenFileDialog { Filter = "Images|*.png;*.jpg;*.jpeg;*.webp|All files|*.*" };
-        return dialog.ShowDialog() == true ? dialog.FileName : null;
+        return dialog.ShowDialog(Owner) == true ? dialog.FileName : null;
     }
 
     public string? PickFolder()
     {
         var dialog = new OpenFolderDialog();
-        return dialog.ShowDialog() == true ? dialog.FolderName : null;
+        return dialog.ShowDialog(Owner) == true ? dialog.FolderName : null;
     }
 
     public bool Confirm(string message, string title = "Please confirm") =>
         MessageBox.Show(Owner, message, title, MessageBoxButton.YesNo, MessageBoxImage.Question)
             == MessageBoxResult.Yes;
+
+    public bool? AskToSave(string designName) =>
+        MessageBox.Show(Owner, $"Save changes to {designName} before leaving?", "Unsaved design",
+            MessageBoxButton.YesNoCancel, MessageBoxImage.Question, MessageBoxResult.Cancel) switch
+        {
+            MessageBoxResult.Yes => true,
+            MessageBoxResult.No => false,
+            _ => null
+        };
 
     public void Info(string message, string title = "Info") =>
         MessageBox.Show(Owner, message, title, MessageBoxButton.OK, MessageBoxImage.Information);
@@ -34,8 +58,6 @@ public class DialogService
         MessageBox.Show(Owner, message, title, MessageBoxButton.OK, MessageBoxImage.Error);
 
     /// <summary>Opens the add/edit window. Returns true if the hero was saved.</summary>
-    public bool ShowHeroEditor(HeroEditViewModel viewModel) =>
-        new HeroEditWindow(viewModel) { Owner = Owner }.ShowDialog() == true;
 
     /// <summary>Opens the hero picker. Returns the chosen hero, or null if cancelled.</summary>
     public Hero? ShowHeroPicker(HeroPickerViewModel viewModel)
@@ -51,13 +73,15 @@ public class DialogService
         return window.ShowDialog() == true ? window.Result : null;
     }
 
+    public void ShowAbout() => new AboutWindow { Owner = Owner }.ShowDialog();
+
     public void ShowConnection(ConnectionViewModel viewModel) =>
         new ConnectionWindow(viewModel) { Owner = Owner }.ShowDialog();
 
-    public void CopyToClipboard(string text)
+    public bool TryCopyToClipboard(string text)
     {
-        try { Clipboard.SetText(text); }
-        catch { /* clipboard busy: ignore */ }
+        try { Clipboard.SetText(text); return true; }
+        catch (System.Runtime.InteropServices.ExternalException) { return false; }
     }
 
     public PlayerChoice? ShowPlayerChoice(PlayerChoiceViewModel viewModel)
@@ -88,13 +112,13 @@ public class DialogService
     public string? PickSaveFile(string filter, string defaultName)
     {
         var dialog = new SaveFileDialog { Filter = filter, FileName = defaultName };
-        return dialog.ShowDialog() == true ? dialog.FileName : null;
+        return dialog.ShowDialog(Owner) == true ? dialog.FileName : null;
     }
 
     /// <summary>An "Open file" window. Returns the chosen path or null.</summary>
     public string? PickOpenFile(string filter)
     {
         var dialog = new OpenFileDialog { Filter = filter };
-        return dialog.ShowDialog() == true ? dialog.FileName : null;
+        return dialog.ShowDialog(Owner) == true ? dialog.FileName : null;
     }
 }

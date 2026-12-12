@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using System.Net;
 using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -28,16 +28,22 @@ public partial class WebServerHost : ObservableObject
     /// <summary>Set by the app: returns the saved design (JSON text) of an overlay, or null.</summary>
     public Func<string, string?>? DesignProvider { get; set; }
 
+#if !CLIENT
     /// <summary>Set by the app: sample values for every placeholder (used by the editor).</summary>
     public Func<Dictionary<string, string>>? SampleDataProvider { get; set; }
 
     /// <summary>Set by the app: the list of heroes with their picture URLs (used by the editor).</summary>
     public Func<object>? HeroListProvider { get; set; }
     /// <summary>Set by the app: is this image/video used by a saved overlay?</summary>
-    public Func<string, bool>? AssetUsageProvider { get; set; }
+    public Func<HashSet<string>>? UsedAssetsProvider { get; set; }
+
+#endif
 
     [ObservableProperty] private string _statusText = "Overlay server: starting...";
     [ObservableProperty] private bool _isRunning;
+
+    private static readonly HashSet<string> AssetTypes = new(StringComparer.OrdinalIgnoreCase)
+        { ".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg", ".webm" };
 
     private static readonly FileExtensionContentTypeProvider ContentTypes = CreateContentTypes();
 
@@ -56,7 +62,13 @@ public partial class WebServerHost : ObservableObject
         var options = new StaticFileOptions
         {
             ContentTypeProvider = ContentTypes,
-            OnPrepareResponse = ctx => ctx.Context.Response.Headers["Cache-Control"] = "no-store"
+            OnPrepareResponse = ctx =>
+            {
+                var headers = ctx.Context.Response.Headers;
+                headers.CacheControl = "no-cache";
+                headers.XContentTypeOptions = "nosniff";
+                if (folder != null) headers.ContentSecurityPolicy = "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:";
+            }
         };
         if (folder != null)
         {
@@ -66,9 +78,10 @@ public partial class WebServerHost : ObservableObject
         return options;
     }
 
-    public async Task StartAsync(int port, Func<SnapshotMessage> snapshotProvider)
+    public async Task StartAsync(int port, Func<bool, SnapshotMessage> snapshotProvider)
     {
         Port = port;
+        WebApplication? app = null;
         try
         {
             var builder = WebApplication.CreateBuilder(new WebApplicationOptions
@@ -90,7 +103,29 @@ public partial class WebServerHost : ObservableObject
                 o.PayloadSerializerOptions.DictionaryKeyPolicy = null;   // keep "blue.name" as it is
             });
 
-            var app = builder.Build();
+            app = builder.Build();
+
+            app.Use(async (context, next) =>
+            {
+                // The desktop and OBS use loopback. Only the local editor may modify media from a browser.
+#if CLIENT
+                if (context.Request.Path.StartsWithSegments("/editor"))
+                {
+                    context.Response.StatusCode = StatusCodes.Status404NotFound;
+                    return;
+                }
+#endif
+                var host = context.Request.Host.Host;
+                var origin = context.Request.Headers.Origin;
+                if (!(host == "127.0.0.1" || host.Equals("localhost", StringComparison.OrdinalIgnoreCase)) ||
+                    (!HttpMethods.IsGet(context.Request.Method) && !HttpMethods.IsHead(context.Request.Method) &&
+                     origin.Count != 0 && !string.Equals(origin.ToString(), $"http://{context.Request.Host}", StringComparison.OrdinalIgnoreCase)))
+                {
+                    context.Response.StatusCode = StatusCodes.Status403Forbidden;
+                    return;
+                }
+                await next();
+            });
 
             app.UseStaticFiles(Options());                                         // wwwroot
             app.UseStaticFiles(Options(AppPaths.HeroImages, "/media/heroes"));     // hero pictures
@@ -105,6 +140,7 @@ public partial class WebServerHost : ObservableObject
             });
 
 
+#if !CLIENT
             // ---- Editor ----
             app.MapGet("/editor", async (HttpContext context) =>
             {
@@ -112,6 +148,9 @@ public partial class WebServerHost : ObservableObject
                 context.Response.Headers["Cache-Control"] = "no-store";
                 await context.Response.SendFileAsync(Path.Combine(AppPaths.WebRoot, "editor", "index.html"));
             });
+
+#endif
+            app.MapGet("/api/preview-data", () => Results.Json(OverlaySampleData.Create(new MatchState())));
 
             // The saved design of one overlay (404 = never designed)
             app.MapGet("/api/overlays/{key}", async (HttpContext context, string key) =>
@@ -127,6 +166,7 @@ public partial class WebServerHost : ObservableObject
                 await context.Response.WriteAsync(json);
             });
 
+#if !CLIENT
             // Sample values for every placeholder
             app.MapGet("/api/dummydata", async (HttpContext context) =>
             {
@@ -139,9 +179,8 @@ public partial class WebServerHost : ObservableObject
             // The images already uploaded for overlays
             app.MapGet("/api/assets", async (HttpContext context) =>
             {
-                string[] images = [".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg", ".webm"];
                 var files = new DirectoryInfo(AppPaths.OverlayAssets).GetFiles()
-                    .Where(f => images.Contains(f.Extension.ToLowerInvariant()))
+                    .Where(f => AssetTypes.Contains(f.Extension))
                     .OrderByDescending(f => f.LastWriteTimeUtc)
                     .Select(f => new
                     {
@@ -158,11 +197,10 @@ public partial class WebServerHost : ObservableObject
             // A file identical to one you already have is not stored twice.
             app.MapPost("/api/assets", async (HttpContext context) =>
             {
-                string[] allowed = [".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg", ".webm"];
                 var rawName = context.Request.Query["name"].ToString();
                 var extension = Path.GetExtension(rawName).ToLowerInvariant();
 
-                if (!allowed.Contains(extension))
+                if (!AssetTypes.Contains(extension))
                 {
                     context.Response.StatusCode = 400;
                     await context.Response.WriteAsync("Unsupported file type.");
@@ -172,49 +210,50 @@ public partial class WebServerHost : ObservableObject
                 var safe = string.Concat(Path.GetFileNameWithoutExtension(rawName)
                     .Select(c => char.IsLetterOrDigit(c) || c == '-' || c == '_' ? c : '_'));
                 if (safe.Length == 0) safe = "image";
+                if (safe.Length > 100) safe = safe[..100];
 
                 // Save to a temporary file first
                 var temp = Path.Combine(AppPaths.OverlayAssets, Guid.NewGuid().ToString("N") + ".upload");
-                await using (var tempFile = File.Create(temp))
+                try
                 {
-                    await context.Request.Body.CopyToAsync(tempFile);
-                }
-
-                var length = new FileInfo(temp).Length;
-                byte[] hash;
-                await using (var tempStream = File.OpenRead(temp))
-                {
-                    hash = await SHA256.HashDataAsync(tempStream);
-                }
-
-                // Do we already have this exact file?
-                string? fileName = null;
-                foreach (var existing in new DirectoryInfo(AppPaths.OverlayAssets).GetFiles())
-                {
-                    if (existing.Extension.ToLowerInvariant() == ".upload" || existing.Length != length) continue;
-
-                    await using var existingStream = existing.OpenRead();
-                    var existingHash = await SHA256.HashDataAsync(existingStream);
-                    if (existingHash.AsSpan().SequenceEqual(hash.AsSpan()))
+                    await using (var tempFile = File.Create(temp))
                     {
-                        fileName = existing.Name;
-                        break;
+                        await context.Request.Body.CopyToAsync(tempFile, context.RequestAborted);
                     }
-                }
 
-                if (fileName != null)
-                {
-                    File.Delete(temp);
-                }
-                else
-                {
-                    fileName = $"{Guid.NewGuid().ToString("N")[..6]}_{safe}{extension}";
-                    File.Move(temp, Path.Combine(AppPaths.OverlayAssets, fileName));
-                }
+                    var length = new FileInfo(temp).Length;
+                    byte[] hash;
+                    await using (var tempStream = File.OpenRead(temp))
+                    {
+                        hash = await SHA256.HashDataAsync(tempStream, context.RequestAborted);
+                    }
 
-                context.Response.ContentType = "application/json; charset=utf-8";
-                await context.Response.WriteAsync(JsonSerializer.Serialize(
-                    new { name = fileName, url = "/media/assets/" + Uri.EscapeDataString(fileName) }));
+                    // Do we already have this exact file?
+                    string? fileName = null;
+                    foreach (var existing in new DirectoryInfo(AppPaths.OverlayAssets).GetFiles())
+                    {
+                        if (!existing.Extension.Equals(extension, StringComparison.OrdinalIgnoreCase) || existing.Length != length) continue;
+
+                        await using var existingStream = existing.OpenRead();
+                        var existingHash = await SHA256.HashDataAsync(existingStream, context.RequestAborted);
+                        if (existingHash.AsSpan().SequenceEqual(hash.AsSpan()))
+                        {
+                            fileName = existing.Name;
+                            break;
+                        }
+                    }
+
+                    if (fileName == null)
+                    {
+                        fileName = $"{Guid.NewGuid().ToString("N")[..6]}_{safe}{extension}";
+                        File.Move(temp, Path.Combine(AppPaths.OverlayAssets, fileName));
+                    }
+
+                    context.Response.ContentType = "application/json; charset=utf-8";
+                    await context.Response.WriteAsync(JsonSerializer.Serialize(
+                        new { name = fileName, url = "/media/assets/" + Uri.EscapeDataString(fileName) }));
+                }
+                finally { File.Delete(temp); }
             });
 
             // Delete one uploaded file (refused if a saved overlay uses it)
@@ -223,12 +262,12 @@ public partial class WebServerHost : ObservableObject
                 var name = Path.GetFileName(context.Request.Query["name"].ToString());
                 var path = Path.Combine(AppPaths.OverlayAssets, name);
 
-                if (name.Length == 0 || !File.Exists(path))
+                if (name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || !AssetTypes.Contains(Path.GetExtension(name)) || !File.Exists(path))
                 {
                     context.Response.StatusCode = 404;
                     return;
                 }
-                if (AssetUsageProvider?.Invoke(name) == true)
+                if (UsedAssetsProvider == null || UsedAssetsProvider().Contains(name))
                 {
                     context.Response.StatusCode = 409;
                     await context.Response.WriteAsync("A saved overlay uses this file. Remove it from that overlay first.");
@@ -245,11 +284,12 @@ public partial class WebServerHost : ObservableObject
                 var keep = (await JsonSerializer.DeserializeAsync<string[]>(context.Request.Body) ?? [])
                     .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
+                if (UsedAssetsProvider == null) { context.Response.StatusCode = 503; return; }
+                keep.UnionWith(UsedAssetsProvider());
                 var removed = 0;
                 foreach (var file in new DirectoryInfo(AppPaths.OverlayAssets).GetFiles())
                 {
-                    if (file.Extension.ToLowerInvariant() == ".upload" || keep.Contains(file.Name)) continue;
-                    if (AssetUsageProvider?.Invoke(file.Name) == true) continue;
+                    if (!AssetTypes.Contains(file.Extension) || keep.Contains(file.Name)) continue;
 
                     try { file.Delete(); removed++; }
                     catch { /* in use: leave it */ }
@@ -266,6 +306,7 @@ public partial class WebServerHost : ObservableObject
                 context.Response.Headers["Cache-Control"] = "no-store";
                 await context.Response.WriteAsync(JsonSerializer.Serialize(list));
             });
+#endif
             app.MapHub<OverlayHub>("/hub");
 
             await app.StartAsync();
@@ -278,7 +319,8 @@ public partial class WebServerHost : ObservableObject
         catch (Exception ex)
         {
             IsRunning = false;
-            StatusText = "Overlay server: FAILED - " + ex.Message.Split('\n')[0];
+            StatusText = "Overlay server unavailable · " + ex.GetBaseException().Message.Split('\n')[0];
+            if (app != null) await app.DisposeAsync();
         }
     }
 
@@ -294,22 +336,20 @@ public partial class WebServerHost : ObservableObject
         {
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(2));
             await app.StopAsync(cts.Token);
-            await app.DisposeAsync();
         }
-        catch
-        {
-            // shutting down anyway
-        }
+        catch (OperationCanceledException) { }
+        finally { await app.DisposeAsync(); }
     }
 
     /// <summary>Sends a command to every connected overlay page.</summary>
-    public Task SendAsync(string method, object? payload = null)
+    public Task SendAsync(string method, object? payload = null, bool rehearsal = false)
     {
         var hub = _hub;
         if (hub == null) return Task.CompletedTask;
 
+        var output = hub.Clients.Group(rehearsal ? OverlayHub.Rehearsal : OverlayHub.Broadcast);
         return payload == null
-            ? hub.Clients.All.SendAsync(method)
-            : hub.Clients.All.SendAsync(method, payload);
+            ? output.SendAsync(method)
+            : output.SendAsync(method, payload);
     }
 }

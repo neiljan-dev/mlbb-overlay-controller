@@ -11,8 +11,8 @@
   };
 
   const shown = new Map();   // id -> { el, msg }   (everything currently on screen)
-  const cancelled = new Set();
-  let epoch = 0;             // bumped by "hide all" so overlays still loading are dropped
+  const pending = new Map(); // Loads can be hidden or receive fresh match data before the template arrives.
+  let syncing = null;
   let baseRequest = 0;
 
   // ?bg=1 gives a dark background and ?debug=1 shows the connection status (for testing in a browser)
@@ -86,7 +86,7 @@
   }
 
   async function show(msg) {
-    const myEpoch = epoch;
+    pending.set(msg.id, msg);
     const request = msg.layer === 'base' ? ++baseRequest : null;
     let html;
     try {
@@ -98,8 +98,8 @@
         setDebug(err.message);
       }
     }
-    if (myEpoch !== epoch) return;            // "hide all" arrived while loading
-    if (cancelled.delete(msg.id)) return;     // hidden while loading
+    if (pending.get(msg.id) !== msg) return;
+    pending.delete(msg.id);
     if (request !== null && request !== baseRequest) return;
 
     // The base layer holds one overlay at a time: replace the old one
@@ -124,7 +124,8 @@
 
   function remove(id, instant) {
     const item = shown.get(id);
-    if (!item) { cancelled.add(id); return; }
+    pending.delete(id);
+    if (!item) return;
     shown.delete(id);
     if (instant) { item.el.remove(); return; }
 
@@ -139,10 +140,10 @@
   }
 
   function hideAll(instant) {
-    epoch++;
+    baseRequest++;
+    pending.clear();
     if (instant) {
       shown.clear();
-      cancelled.clear();
       // Include overlays already playing their exit animations.
       for (const layer of Object.values(layers)) layer.replaceChildren();
     } else {
@@ -162,13 +163,21 @@
     .build();
 
   connection.on('Show', msg => show(msg));
-  connection.on('Hide', id => remove(id));
+  connection.on('Hide', id => {
+    syncing?.hidden.add(id);
+    remove(id);
+  });
   connection.on('HideAll', () => hideAll(false));
   connection.on('Panic', () => hideAll(true));
 
   // The app sends new data (a hero was picked, a name changed...): refresh what is on screen
   connection.on('Update', data => {
+    if (syncing) syncing.data = data;
+    for (const msg of pending.values()) {
+      if (msg.layer === 'base') msg.data = { ...msg.data, ...data };
+    }
     for (const item of shown.values()) {
+      if (item.msg.layer !== 'base') continue;
       Object.assign(item.msg.data, data);
       applyData(item.el, item.msg.data);
     }
@@ -176,13 +185,26 @@
 
   // After (re)connecting, ask the app what should be on screen
   async function syncSnapshot() {
+    hideAll(true);
+    const request = baseRequest;
+    const sync = { hidden: new Set(), data: {} };
+    syncing = sync;
     try {
+      const sentAt = Date.now();
       const snapshot = await connection.invoke('RequestSnapshot');
-      hideAll(true);
-      if (snapshot && snapshot.base) await show(snapshot.base);
+      if (Number.isFinite(snapshot?.serverNowMs) && syncing === sync) {
+        window.OverlayRenderer.setClockOffset(snapshot.serverNowMs - (sentAt + Date.now()) / 2);
+      }
+      const base = snapshot?.base;
+      if (base && request === baseRequest && !sync.hidden.has(base.id)) {
+        base.data = { ...base.data, ...sync.data };
+        await show(base);
+      }
       setDebug('connected');
     } catch (err) {
       setDebug('snapshot failed: ' + err);
+    } finally {
+      if (syncing === sync) syncing = null;
     }
   }
 

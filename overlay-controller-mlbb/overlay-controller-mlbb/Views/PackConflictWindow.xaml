@@ -1,0 +1,15 @@
+<Window x:Class="MlbbOverlay.Views.PackConflictWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        MinWidth="430" Title="Overlays already installed" Width="520" SizeToContent="Height" WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource BgBrush}" Foreground="{DynamicResource TextBrush}">
+    <StackPanel Margin="24">
+        <TextBlock x:Name="Prompt" Style="{StaticResource SectionText}" TextWrapping="Wrap"/>
+        <TextBlock x:Name="Names" TextWrapping="Wrap" MaxHeight="100" TextTrimming="CharacterEllipsis" Style="{StaticResource MutedText}" Margin="0,8,0,0"/>
+        <TextBlock Text="New designs in this pack will be installed with either choice." TextWrapping="Wrap" Margin="0,12,0,18"/>
+        <WrapPanel HorizontalAlignment="Right">
+            <Button Content="Cancel" IsCancel="True" Style="{StaticResource QuietButton}"/>
+            <Button Content="Replace existing" Click="Replace_Click" Style="{StaticResource SmallButton}" Margin="8,0"/>
+            <Button Content="Keep installed" Click="Keep_Click" IsDefault="True" Style="{StaticResource AccentButton}"/>
+        </WrapPanel>
+    </StackPanel>
+</Window>

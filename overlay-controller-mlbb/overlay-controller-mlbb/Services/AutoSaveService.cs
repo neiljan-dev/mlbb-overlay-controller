@@ -15,6 +15,8 @@ public partial class AutoSaveService : ObservableObject
     private readonly string _path;
     private string BackupPath => _path + ".bak";
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(2) };
+    private Task<string?>? _pendingWrite;
+    private string? _pendingJson;
     private string? _lastSaved;
     private DateTime? _lastSavedAt;
     private bool _primaryUnreadable;
@@ -35,7 +37,7 @@ public partial class AutoSaveService : ObservableObject
     {
         _match = match;
         _path = path;
-        _timer.Tick += (_, _) => SaveNow();
+        _timer.Tick += async (_, _) => await SaveInBackgroundAsync();
     }
 
     /// <summary>Reads the saved match. Returns null if there is none or it can't be read.</summary>
@@ -73,32 +75,61 @@ public partial class AutoSaveService : ObservableObject
 
     public void Start() => _timer.Start();
 
+    public void Stop() => _timer.Stop();
+
+    private async Task SaveInBackgroundAsync()
+    {
+        if (_pendingWrite != null) return;
+        // Snapshot on the dispatcher while the mutable roster is stable. Only disk I/O runs off-thread.
+        var json = JsonSerializer.Serialize(_match.StateToSave, JsonOptions);
+        if (json == _lastSaved && SaveError == null) return;
+        var preserveBackup = _primaryUnreadable;
+        _pendingJson = json;
+        var write = _pendingWrite = Task.Run(() => WriteSnapshot(json, preserveBackup));
+        var error = await write;
+        if (write == _pendingWrite) CompleteWrite(json, error);
+    }
+
     public void SaveNow()
+    {
+        // Closing can overtake a timer continuation. Finish its disk operation before writing newer edits.
+        if (_pendingWrite != null)
+            CompleteWrite(_pendingJson!, _pendingWrite.GetAwaiter().GetResult());
+        var json = JsonSerializer.Serialize(_match.StateToSave, JsonOptions);
+        if (json != _lastSaved || SaveError != null)
+            CompleteWrite(json, WriteSnapshot(json, _primaryUnreadable));
+    }
+
+    private void CompleteWrite(string json, string? error)
+    {
+        _pendingWrite = null;
+        _pendingJson = null;
+        SaveError = error;
+        if (error != null) return;
+        _primaryUnreadable = false;
+        _lastSaved = json;
+        _lastSavedAt = DateTime.Now;
+        OnPropertyChanged(nameof(StatusText));
+    }
+
+    private string? WriteSnapshot(string json, bool preserveBackup)
     {
         var temp = _path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
-            var json = JsonSerializer.Serialize(_match.State, JsonOptions);
-            if (json == _lastSaved && SaveError == null) return;
-
             File.WriteAllText(temp, json);
             if (File.Exists(_path))
-                File.Replace(temp, _path, _primaryUnreadable ? _path + ".damaged" : BackupPath);
+                File.Replace(temp, _path, preserveBackup ? _path + ".damaged" : BackupPath);
             else
                 File.Move(temp, _path);
-
-            _primaryUnreadable = false;
-            _lastSaved = json;
-            _lastSavedAt = DateTime.Now;
-            SaveError = null;
-            OnPropertyChanged(nameof(StatusText));
+            return null;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            SaveError = ex.Message;
             try { File.Delete(temp); }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
+            return ex.Message;
         }
     }
 }
